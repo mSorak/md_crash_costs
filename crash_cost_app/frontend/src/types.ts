@@ -33,6 +33,8 @@ export interface Metadata {
   release_id?: string | null;
   usd_year?: number;
   is_fixture?: boolean;
+  /** Crash factors this release supports (filters and Trends). */
+  factors?: Array<{ id: string; label: string }>;
   metrics: MetricDef[];
   default_metric: string;
   levels: Level[];
@@ -103,6 +105,24 @@ export interface CrashPoint {
   cost_qalys: number | null;
   GEOID_tract: string | null;
   tract_name: string | null;
+  // Optional detail columns (newer releases).
+  road_name?: string | null;
+  cross_street?: string | null;
+  collision_type?: string | null;
+  light?: string | null;
+  surface?: string | null;
+  route_type?: string | null;
+  speed_limit_mph?: number | null;
+  impaired?: boolean | null;
+  speeding_related?: boolean | null;
+  motorcycle?: boolean | null;
+  nonmotorist?: boolean | null;
+  large_vehicle?: boolean | null;
+  hit_and_run?: boolean | null;
+  unrestrained?: boolean | null;
+  work_zone?: boolean | null;
+  county_name?: string | null;
+  place_name?: string | null;
 }
 
 export interface CrashesResponse {
@@ -118,5 +138,7 @@ export interface Filters {
   dateTo: string;
   crashTypes: CrashType[];
   nonmotoristInvolved: boolean;
+  /** Factor ids that must all apply (impaired, dark, …). */
+  factors: string[];
   metric: string;
 }

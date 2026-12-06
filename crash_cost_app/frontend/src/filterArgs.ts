@@ -5,6 +5,7 @@ export interface FilterArgs {
   dateTo?: string;
   crashTypes: CrashType[];
   nonmotoristInvolved: boolean;
+  factors?: string[];
 }
 
 /** Stable key for effect dependencies. */
@@ -14,6 +15,7 @@ export function filterArgsKey(args: FilterArgs): string {
     dateTo: args.dateTo ?? "",
     crashTypes: [...args.crashTypes].sort(),
     nonmotoristInvolved: args.nonmotoristInvolved,
+    factors: [...(args.factors ?? [])].sort(),
   });
 }
 
@@ -28,6 +30,7 @@ export function buildFilterArgs(filters: Filters): FilterArgs {
     dateTo: hasRange && rangeValid ? to : undefined,
     crashTypes: filters.crashTypes,
     nonmotoristInvolved: filters.nonmotoristInvolved,
+    factors: filters.factors,
   };
 }
 

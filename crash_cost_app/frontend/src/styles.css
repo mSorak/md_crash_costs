@@ -1269,3 +1269,36 @@ body,
     display: none;
   }
 }
+
+/* ── Factor filter chips ───────────────────────────────────────────── */
+
+.filter-field-factors {
+  flex: 1 1 100%;
+}
+
+.factor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.factor-chip {
+  padding: 3px 10px;
+  border: 1px solid #d6d3d1;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.factor-chip:hover {
+  border-color: var(--accent);
+}
+
+.factor-chip.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}

@@ -15,7 +15,7 @@ export interface Headline {
   asOf: string;
 }
 
-const NO_FILTERS = { crashTypes: [], nonmotoristInvolved: false };
+const NO_FILTERS = { crashTypes: [], nonmotoristInvolved: false, factors: [] };
 
 async function stateTotals(from: string, to: string): Promise<SummaryFeature | null> {
   const resp = await fetchSummary("state", "comprehensive_cost_per_capita", {

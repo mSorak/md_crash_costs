@@ -68,7 +68,12 @@ export function FilterBar({
 }: Props) {
   const [open, setOpen] = useState(false);
   const extraCount =
-    filters.crashTypes.length + (filters.nonmotoristInvolved ? 1 : 0);
+    filters.crashTypes.length + (filters.nonmotoristInvolved ? 1 : 0) + filters.factors.length;
+  // Pedestrian/cyclist keeps its own checkbox; the rest are factor chips.
+  const factorOptions = (metadata.factors ?? []).filter((f) => f.id !== "nonmotorist");
+  function toggleFactor(id: string) {
+    onFiltersChange({ ...filters, factors: toggleInArray(filters.factors, id) });
+  }
   const toggleInArray = <T,>(arr: T[], v: T): T[] =>
     arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
 
@@ -240,6 +245,37 @@ export function FilterBar({
               <span className="field-hint-inline">(none selected = all)</span>
             </div>
           </div>
+
+          {factorOptions.length > 0 && (
+            <div className="filter-field filter-field-factors">
+              <span className="label-text">Only crashes involving</span>
+              <div className="factor-chips">
+                {factorOptions.map((f) => {
+                  const on = filters.factors.includes(f.id);
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`factor-chip${on ? " is-on" : ""}`}
+                      aria-pressed={on}
+                      onClick={() => toggleFactor(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+                {filters.factors.length > 0 && (
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => onFiltersChange({ ...filters, factors: [] })}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

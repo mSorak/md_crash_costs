@@ -44,6 +44,8 @@ export function readFiltersFromUrl(search: URLSearchParams): Partial<Filters> {
   const types = search.get("types");
   if (types) partial.crashTypes = types.split(",").filter(Boolean) as CrashType[];
   if (search.get("nm") === "1") partial.nonmotoristInvolved = true;
+  const factors = search.get("f");
+  if (factors) partial.factors = factors.split(",").filter(Boolean);
   return partial;
 }
 
@@ -69,6 +71,8 @@ export function writeUrlState(
   else params.delete("types");
   if (filters.nonmotoristInvolved) params.set("nm", "1");
   else params.delete("nm");
+  if (filters.factors.length) params.set("f", filters.factors.join(","));
+  else params.delete("f");
   const qs = params.toString();
   const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
   window.history.replaceState(null, "", url);
