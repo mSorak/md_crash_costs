@@ -1,6 +1,13 @@
 import type { ChangeEvent } from "react";
 import type { CrashType, Filters, Metadata } from "../types";
 import { BASEMAPS } from "../config";
+import {
+  formatDay,
+  formatRange,
+  periodOptions,
+  resolvePeriod,
+  touchesProvisional,
+} from "../periods";
 
 interface Props {
   metadata: Metadata;
@@ -74,12 +81,15 @@ export function FilterBar({
     onFiltersChange({ ...filters, dateTo: e.target.value });
   }
 
-  function resetDateRange() {
-    onFiltersChange({
-      ...filters,
-      dateFrom: metadata.min_crash_date ?? "",
-      dateTo: metadata.max_crash_date ?? "",
-    });
+  function handlePeriod(e: ChangeEvent<HTMLSelectElement>) {
+    const period = e.target.value;
+    if (period === "custom") {
+      // Start the custom range from whatever was showing, so nothing jumps.
+      const shown = resolvePeriod(filters.period, metadata, filters);
+      onFiltersChange({ ...filters, period, ...shown });
+    } else {
+      onFiltersChange({ ...filters, period });
+    }
   }
 
   function toggleCrashType(t: CrashType) {
@@ -87,7 +97,11 @@ export function FilterBar({
   }
 
   const minD = metadata.min_crash_date ?? "";
-  const maxD = metadata.max_crash_date ?? "";
+  const maxD = metadata.data_through ?? metadata.max_crash_date ?? "";
+  const periods = periodOptions(metadata);
+  const isCustom = filters.period === "custom";
+  const range = resolvePeriod(filters.period, metadata, filters);
+  const provisional = touchesProvisional(range.dateTo, metadata);
   const metricsById = new Map(metadata.metrics.map((m) => [m.id, m] as const));
   const groupedMetrics = METRIC_GROUPS.map((group) => ({
     label: group.label,
@@ -116,7 +130,32 @@ export function FilterBar({
           </label>
 
           <div className="filter-field filter-field-dates">
-            <span className="label-text">Crash date range</span>
+            <label className="label-text" htmlFor="period-select">
+              Time period
+            </label>
+            <div className="date-range-row">
+              <select id="period-select" value={filters.period} onChange={handlePeriod}>
+                {periods.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              {!isCustom && (
+                <span
+                  className="period-range"
+                  title={
+                    provisional
+                      ? `Reports since ${formatDay(metadata.provisional_from)} are still arriving, so recent weeks are undercounted.`
+                      : undefined
+                  }
+                >
+                  {formatRange(range.dateFrom, range.dateTo)}
+                  {provisional && <span className="provisional-tag">recent weeks provisional</span>}
+                </span>
+              )}
+            </div>
+            {isCustom && (
             <div className="date-range-row">
               <label className="inline-date">
                 <span className="sr-only">From</span>
@@ -139,15 +178,14 @@ export function FilterBar({
                   onChange={handleDateTo}
                 />
               </label>
-              <button type="button" className="link-button" onClick={resetDateRange}>
-                Reset
-              </button>
             </div>
-            {dateRangeInvalid && (
+            )}
+            {dateRangeInvalid && isCustom && (
               <p className="field-hint field-hint-error">
                 End date must be on or after start date. Date filter ignored until fixed.
               </p>
             )}
+
           </div>
 
           <label className="filter-field filter-field-basemap">

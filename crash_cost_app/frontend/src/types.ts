@@ -25,6 +25,14 @@ export interface Metadata {
   cost_components: string[];
   min_crash_date: string | null;
   max_crash_date: string | null;
+  /** Last day the release covers. Falls back to max_crash_date on old releases. */
+  data_through?: string | null;
+  /** First day of the provisional window (reports still arriving). */
+  provisional_from?: string | null;
+  retrieved_at?: string | null;
+  release_id?: string | null;
+  usd_year?: number;
+  is_fixture?: boolean;
   metrics: MetricDef[];
   default_metric: string;
   levels: Level[];
@@ -53,6 +61,8 @@ export interface SummaryFeature {
   population: number | null;
   vehicles_per_person: number | null;
   pct_hh_no_vehicle: number | null;
+  /** Length of the filter window in years; per-resident metrics are divided by it. */
+  window_years?: number | null;
   [key: string]: unknown;
 }
 
@@ -102,6 +112,8 @@ export interface CrashesResponse {
 }
 
 export interface Filters {
+  /** Time preset token: "12m", "ytd", a year such as "2025", "all", or "custom". */
+  period: string;
   dateFrom: string;
   dateTo: string;
   crashTypes: CrashType[];
