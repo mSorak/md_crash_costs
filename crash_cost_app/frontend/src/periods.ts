@@ -81,6 +81,16 @@ export function resolvePeriod(
   }
 }
 
+/** "over the last 12 months", "in 2026 so far", "in 2025", "Mar 1 – Jun 30, 2025". */
+export function periodPhrase(period: string, meta: Metadata, range: { dateFrom: string; dateTo: string }): string {
+  const through = dataThrough(meta) ?? "";
+  if (period === "12m") return "last 12 months";
+  if (period === "ytd") return `${through.slice(0, 4)} so far`;
+  if (period === "all") return `all data (${formatRange(range.dateFrom, range.dateTo)})`;
+  if (/^\d{4}$/.test(period)) return isPartialYear(Number(period), meta) ? `${period} so far` : period;
+  return formatRange(range.dateFrom, range.dateTo);
+}
+
 /** True when the range reaches into the provisional window. */
 export function touchesProvisional(dateTo: string, meta: Metadata): boolean {
   return Boolean(meta.provisional_from && dateTo >= meta.provisional_from);

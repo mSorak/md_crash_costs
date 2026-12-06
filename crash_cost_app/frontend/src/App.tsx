@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { buildSearchIndex, type SearchEntry } from "./buildSearchIndex";
+import {
+  buildSearchIndex,
+  featureBounds,
+  findFeature,
+  type SearchEntry,
+} from "./buildSearchIndex";
+import { GeoSearchBar } from "./components/GeoSearchBar";
+import { PlaceCard } from "./components/PlaceCard";
 import { ComparisonDashboard } from "./components/ComparisonDashboard";
 import { CrashDetailCard } from "./components/CrashDetailCard";
 import { FilterBar } from "./components/FilterBar";
 import { KoFiWidget } from "./components/KoFiWidget";
 import { Legend } from "./components/Legend";
-import { MapView, type GeoClickPayload } from "./components/MapView";
+import { MapView, type GeoClickPayload, type MapFocus } from "./components/MapView";
 import { ProsePage } from "./components/ProsePage";
 import { SiteFooter } from "./components/SiteFooter";
 import { SiteHeader, type SiteTab } from "./components/SiteHeader";
@@ -20,6 +27,7 @@ import {
   MARYLAND_BASELINE,
   MARYLAND_STATE_GEOID,
   makeSelection,
+  parseSelectionKey,
 } from "./geoSelection";
 import type {
   CrashPoint,
@@ -34,8 +42,8 @@ import { BASEMAPS, DEFAULT_BASEMAP, ZOOM, levelForZoom } from "./config";
 import { fetchCrashes, fetchGeo, fetchMetadata, fetchSummary } from "./api";
 import type { Scale } from "./colorScale";
 import { buildFilterArgs, filterArgsKey, isDateRangeInvalid } from "./filterArgs";
-import { buildSummaryCache, type SummaryCache } from "./summaryCache";
-import { DEFAULT_PERIOD, resolvePeriod } from "./periods";
+import { buildSummaryCache, lookupSummary, type SummaryCache } from "./summaryCache";
+import { DEFAULT_PERIOD, periodPhrase, resolvePeriod } from "./periods";
 import { loadHeadline, type Headline } from "./headline";
 import { decodeGeosFromUrl, getGeosParam, readFiltersFromUrl, writeUrlState } from "./urlState";
 
@@ -51,6 +59,9 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 const MAX_SELECTIONS = 10;
+const DEBUG = new URLSearchParams(window.location.search).get("debug") === "1";
+// Read before the first URL write replaces it.
+const INITIAL_FOCUS = new URLSearchParams(window.location.search).get("focus");
 const DASHBOARD_LEVELS: GeoLevel[] = ["state", "county", "place", "tract"];
 
 export function App() {
@@ -73,6 +84,9 @@ export function App() {
   const [pulseKey, setPulseKey] = useState<string | null>(null);
   const [selectedCrash, setSelectedCrash] = useState<CrashPoint | null>(null);
   const [headline, setHeadline] = useState<Headline | null>(null);
+  /** Place shown in the summary card over the map. */
+  const [cardGeo, setCardGeo] = useState<SelectedGeo | null>(null);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
 
   useEffect(() => {
     if (!metadata) return;
@@ -165,6 +179,13 @@ export function App() {
     if (!geoByLevel.county || urlSelectionsInit.current) return;
     urlSelectionsInit.current = true;
     setSelections(decodeGeosFromUrl(getGeosParam(), resolveGeoName));
+    // ?focus=county:24031 opens a place's card and flies to it.
+    const parsed = INITIAL_FOCUS ? parseSelectionKey(INITIAL_FOCUS) : null;
+    if (parsed && parsed.level !== "state") {
+      const name = resolveGeoName(parsed.level, parsed.geoid);
+      if (name) showPlace(makeSelection(parsed.level, parsed.geoid, name), true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geoByLevel.county, resolveGeoName]);
 
   const summaryReqId = useRef(0);
@@ -218,8 +239,8 @@ export function App() {
   }, [zoom, bbox, filterKey, metadata, activeTab]);
 
   useEffect(() => {
-    if (activeTab === "map") writeUrlState(selections, filters);
-  }, [selections, filters, activeTab]);
+    if (activeTab === "map") writeUrlState(selections, filters, cardGeo?.key ?? null);
+  }, [selections, filters, activeTab, cardGeo]);
 
   const onViewStateChange = useCallback(
     (s: { zoom: number; bbox: [number, number, number, number] }) => {
@@ -244,6 +265,10 @@ export function App() {
   const crashesVisible = zoom >= ZOOM.crashesMin;
 
   const searchIndex = useMemo(() => buildSearchIndex(geoByLevel), [geoByLevel]);
+  const mapSearchIndex = useMemo(
+    () => buildSearchIndex(geoByLevel, ["county", "place", "tract"]),
+    [geoByLevel],
+  );
 
   const selectionColors = useMemo(() => {
     const map = new Map<string, [number, number, number]>();
@@ -268,8 +293,29 @@ export function App() {
     });
   }, []);
 
+  /** Open the summary card for a place; optionally fly the map to it. */
+  const showPlace = useCallback(
+    (sel: SelectedGeo, fly: boolean) => {
+      // Tract names repeat across counties, so the card names the county too.
+      let name = sel.name;
+      if (sel.level === "tract") {
+        const county = resolveGeoName("county", sel.geoid.slice(0, 5));
+        if (county && !name.includes(county)) name = `${name}, ${county}`;
+      }
+      setCardGeo({ ...sel, name });
+      setSelectedCrash(null);
+      if (!fly || sel.level === "state") return;
+      const feat = findFeature(geoByLevel, sel.level, sel.geoid);
+      const bounds = feat ? featureBounds(feat) : null;
+      if (bounds) {
+        setFocus({ key: sel.key, level: sel.level, bounds, nonce: Date.now() });
+      }
+    },
+    [geoByLevel, resolveGeoName],
+  );
+
   const addSelection = useCallback(
-    (sel: SelectedGeo) => {
+    (sel: SelectedGeo, scroll = true) => {
       let added = false;
       setSelections((prev) => {
         if (prev.some((s) => s.key === sel.key)) return prev;
@@ -282,16 +328,27 @@ export function App() {
         window.setTimeout(() => setPulseKey(null), 1200);
       }
       setSelectedCrash(null);
-      scrollToDashboard();
+      if (scroll) scrollToDashboard();
     },
     [scrollToDashboard],
   );
 
+  // A map click still adds the place to the comparison (as before), and also
+  // opens its summary card. It no longer scrolls away from the map.
   const handleGeoClick = useCallback(
     (payload: GeoClickPayload) => {
-      addSelection(makeSelection(payload.level, payload.geoid, payload.name));
+      const sel = makeSelection(payload.level, payload.geoid, payload.name);
+      addSelection(sel, false);
+      showPlace(sel, false);
     },
-    [addSelection],
+    [addSelection, showPlace],
+  );
+
+  const handleMapSearch = useCallback(
+    (entry: SearchEntry) => {
+      showPlace(makeSelection(entry.level, entry.geoid, entry.name), true);
+    },
+    [showPlace],
   );
 
   const handleSearchAdd = useCallback(
@@ -351,16 +408,53 @@ export function App() {
               onScaleChange={setScale}
               onGeoClick={handleGeoClick}
               onCrashClick={setSelectedCrash}
+              focus={focus}
             />
 
-            <StatusPanel
-              zoom={zoom}
-              level={activeLevel}
-              summaryFeatureCount={activeFeatureCount}
-              crashesVisible={crashesVisible}
-              crashCount={crashes.length}
-              loading={loading}
-            />
+            <div className="map-search">
+              <GeoSearchBar
+                index={mapSearchIndex}
+                selectedKeys={selectedKeys}
+                onSelect={handleMapSearch}
+                inputId="map-search-input"
+                placeholder="Find a county, city or neighborhood…"
+                disableSelected={false}
+              />
+            </div>
+
+            {cardGeo && metadata && (
+              <PlaceCard
+                geo={cardGeo}
+                summary={lookupSummary(summaryCache, cardGeo.level, cardGeo.geoid)}
+                maryland={lookupSummary(summaryCache, "state", MARYLAND_STATE_GEOID)}
+                metrics={metadata.metrics}
+                periodPhrase={periodPhrase(filters.period, metadata, effectiveFilters)}
+                inComparison={selectedKeys.has(cardGeo.key)}
+                filtered={filters.crashTypes.length > 0 || filters.nonmotoristInvolved}
+                onAddToComparison={() => addSelection(cardGeo, false)}
+                onShowComparison={scrollToDashboard}
+                onClose={() => setCardGeo(null)}
+              />
+            )}
+
+            {DEBUG ? (
+              <StatusPanel
+                zoom={zoom}
+                level={activeLevel}
+                summaryFeatureCount={activeFeatureCount}
+                crashesVisible={crashesVisible}
+                crashCount={crashes.length}
+                loading={loading}
+              />
+            ) : (
+              <div className="map-hint" aria-live="polite">
+                {loading
+                  ? "Loading…"
+                  : crashesVisible
+                    ? `${crashes.length.toLocaleString()} crashes in view · click one for details`
+                    : "Click a place for a summary · zoom in to see individual crashes"}
+              </div>
+            )}
 
             <Legend metric={metricDef} scale={scale} showCrashLegend={crashesVisible} />
 

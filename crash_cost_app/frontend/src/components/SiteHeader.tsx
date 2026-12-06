@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { siteContent } from "../content/site";
 import { ProseText } from "./ProseText";
 import type { Headline } from "../headline";
@@ -15,6 +16,7 @@ interface Props {
 export function SiteHeader({ activeTab, onTabChange, showHero, headline }: Props) {
   const { nav, hero } = siteContent;
   const stats = headline?.stats ?? hero.loadingStats;
+  const [expanded, setExpanded] = useState(false);
 
   const tabs: Array<{ id: SiteTab; label: string }> = [
     { id: "map", label: nav.map },
@@ -50,13 +52,21 @@ export function SiteHeader({ activeTab, onTabChange, showHero, headline }: Props
       </div>
 
       {showHero && (
-        <div className="hero">
+        <div className={`hero${expanded ? " is-expanded" : ""}`}>
           <div className="hero-inner">
             <div className="hero-copy">
               <h1 className="hero-title">{hero.title}</h1>
               {hero.intro.map((paragraph, i) => (
                 <p key={i} className="hero-intro">
                   <ProseText text={paragraph} />
+                  {i === 0 && hero.intro.length > 1 && (
+                    <>
+                      {" "}
+                      <button type="button" className="hero-more" onClick={() => setExpanded(true)}>
+                        Read more
+                      </button>
+                    </>
+                  )}
                 </p>
               ))}
             </div>
