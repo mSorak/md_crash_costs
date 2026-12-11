@@ -1,0 +1,4 @@
+# Test-only dependencies (CI and local tests). Runtime deps are in requirements-prod.txt.
+-r requirements-prod.txt
+pytest>=8
+httpx2
