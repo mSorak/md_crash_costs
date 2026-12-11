@@ -73,3 +73,35 @@ fly certs add your.domain.example
 ```
 
 Add the DNS record Fly prints. TLS is automatic.
+
+---
+
+## Staging and automated deploys (refresh, December 2026)
+
+There are two Fly apps built from the same image:
+
+| App | URL | Config | Deployed by |
+|---|---|---|---|
+| `crash-cost-md` (production) | crash-cost-md.fly.dev | `fly.toml` | `deploy` workflow, by hand, `target=production`, from `main` only |
+| `crash-cost-md-staging` | crash-cost-md-staging.fly.dev | `fly.staging.toml` | `deploy` workflow: every push to `refresh`, each new hub data release, or by hand from any branch |
+
+Staging asks for a password (Fly secret `STAGING_PASSWORD`; any user name) and sends `X-Robots-Tag: noindex`.
+`/api/health` stays open for Fly's checks.
+
+**Data.** `scripts/get_data.py` fills `data_cache/` from a hub release in Cloudflare R2
+(`exports/crash-cost-md/<release_id>/`), the latest by default. `--fixture` writes synthetic data with no
+credentials. `prepare_data.py` is kept only until the first hub release replaces it.
+
+**One-time setup** (Matt):
+
+```powershell
+fly apps create crash-cost-md-staging
+fly secrets set STAGING_PASSWORD=<choose one> -a crash-cost-md-staging
+fly tokens create deploy -a crash-cost-md-staging   # -> GitHub secret FLY_TOKEN_STAGING
+fly tokens create deploy -a crash-cost-md           # -> GitHub secret FLY_TOKEN_PROD
+```
+
+GitHub secrets in this repo (Settings → Secrets and variables → Actions):
+`FLY_TOKEN_STAGING`, `FLY_TOKEN_PROD`, `R2_ENDPOINT`, and a **read-only** R2 token for bucket `pn-data` as
+`R2_READ_ACCESS_KEY_ID` and `R2_READ_SECRET_ACCESS_KEY`. This repo is public: its Actions logs are public too,
+so workflows print only release ids and counts.

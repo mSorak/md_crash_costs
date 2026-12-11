@@ -1,0 +1,73 @@
+# Deploys the app with a data release from R2.
+#   staging (crash-cost-md-staging): every push to `refresh`; any branch on demand; and when the hub
+#     publishes a new release (repository_dispatch "release-published").
+#   production (crash-cost-md): only by hand (workflow_dispatch, target=production, from main) until the
+#     refresh launches. Production stays frozen on today's data before then (decision B1).
+# Logs are public: print only release ids and counts, never data or secrets.
+name: deploy
+on:
+  push:
+    branches: [refresh]
+    paths: ["crash_cost_app/**", ".github/workflows/deploy.yml"]
+  repository_dispatch:
+    types: [release-published]
+  workflow_dispatch:
+    inputs:
+      target: {description: "staging or production", default: staging, type: choice, options: [staging, production]}
+      release: {description: "Release id (blank = latest)", default: ""}
+concurrency:
+  group: deploy-${{ github.event.inputs.target || 'staging' }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ github.event.inputs.target || 'staging' }}
+    env:
+      TARGET: ${{ github.event.inputs.target || 'staging' }}
+    defaults: {run: {working-directory: crash_cost_app}}
+    steps:
+      - name: Refuse production from anything but main
+        if: env.TARGET == 'production' && github.ref != 'refs/heads/main'
+        run: exit 1
+      - uses: actions/checkout@v5
+        with:
+          # a release event deploys the refresh branch to staging
+          ref: ${{ github.event_name == 'repository_dispatch' && 'refresh' || github.ref }}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install boto3 pyarrow pandas
+      - name: Fetch data release
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: |
+          REL="${{ github.event.inputs.release || github.event.client_payload.release_id }}"
+          if [ "$TARGET" = staging ]; then FALLBACK=--fallback-fixture; fi
+          python scripts/get_data.py ${REL:+--release "$REL"} $FALLBACK
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ env.TARGET == 'production' && secrets.FLY_TOKEN_PROD || secrets.FLY_TOKEN_STAGING }}
+        run: |
+          CFG=$([ "$TARGET" = production ] && echo fly.toml || echo fly.staging.toml)
+          flyctl deploy --remote-only --config "$CFG" --wait-timeout 300
+      - name: Check the live site serves this release
+        run: |
+          HOST=$([ "$TARGET" = production ] && echo crash-cost-md || echo crash-cost-md-staging).fly.dev
+          python - "$HOST" <<'PY'
+          import json, sys, time, urllib.request
+          want = json.load(open("data_cache/meta.json")).get("release_id")
+          for _ in range(30):
+              try:
+                  got = json.load(urllib.request.urlopen(f"https://{sys.argv[1]}/api/health", timeout=10))
+                  if got.get("ok") and (want is None or got.get("release_id") == want):
+                      print("live:", got.get("release_id") or "(fixture)", got.get("n_crashes")); sys.exit(0)
+              except Exception as e:
+                  print("waiting:", type(e).__name__)
+              time.sleep(10)
+          sys.exit("health check did not report the deployed release")
+          PY
