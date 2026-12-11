@@ -148,6 +148,27 @@ def build_geographies(rng: random.Random) -> dict:
                         _box(px, py, px + pw, py + ph),
                     )
                 )
+            if idx == 0:
+                # Neighborhoods ride in the place layer like the real export's Baltimore NSAs:
+                # "nsa-*" ids, lsad NSA, kind neighborhood, in the corner no place covers.
+                for k, hood in enumerate(["Mill Row", "Tanner Hill", "Quarry Flats"]):
+                    hx = w + cw * (0.62 + 0.12 * k)
+                    hy = s + ch * 0.05
+                    places.append(
+                        _feature(
+                            {
+                                "GEOID": "nsa-" + hood.lower().replace(" ", "-"),
+                                "name": hood,
+                                "lsad": "NSA",
+                                "kind": "neighborhood",
+                                "population": rng.randint(2000, 9000),
+                                "vehicles_per_person": None,
+                                "pct_hh_no_vehicle": None,
+                                "population_note": "Fixture estimate.",
+                            },
+                            _box(hx, hy, hx + cw * 0.1, hy + ch * 0.3),
+                        )
+                    )
             counties.append(
                 _feature(
                     {

@@ -86,7 +86,7 @@ export function ComparisonDashboard({
                 />
                 <span className="dashboard-chip-text">
                   <span className="dashboard-chip-name">{sel.name}</span>
-                  <span className="dashboard-chip-level">{levelLabel(sel.level)}</span>
+                  <span className="dashboard-chip-level">{levelLabel(sel.level, sel.geoid)}</span>
                 </span>
                 <button
                   type="button"

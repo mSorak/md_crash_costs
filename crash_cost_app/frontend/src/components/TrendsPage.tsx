@@ -189,7 +189,7 @@ export function TrendsPage({
             <select value={geo?.key} onChange={(e) => setGeoKey(e.target.value)}>
               {selections.map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.name} ({levelLabel(s.level)})
+                  {s.name} ({levelLabel(s.level, s.geoid)})
                 </option>
               ))}
             </select>

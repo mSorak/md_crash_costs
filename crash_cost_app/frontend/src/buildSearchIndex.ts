@@ -1,6 +1,6 @@
 import type { GeoLevel, Level } from "./types";
 import { formatGeoName } from "./format";
-import { makeSelection } from "./geoSelection";
+import { isNeighborhood, makeSelection } from "./geoSelection";
 
 export interface SearchEntry {
   key: string;
@@ -85,14 +85,15 @@ export function searchGeographies(query: string, index: SearchEntry[], limit = 1
   return [...starts, ...rest].slice(0, limit);
 }
 
-export function searchLevelLabel(level: GeoLevel): string {
+export function searchLevelLabel(level: GeoLevel, geoid?: string): string {
+  if (level === "place" && isNeighborhood(geoid)) return "Baltimore neighborhood";
   switch (level) {
     case "county":
       return "County";
     case "place":
       return "City or town";
     case "tract":
-      return "Neighborhood (census tract)";
+      return "Census tract";
     default:
       return "State";
   }

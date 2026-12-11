@@ -1,4 +1,4 @@
-import { levelLabel } from "../geoSelection";
+import { isNeighborhood, levelLabel } from "../geoSelection";
 import { formatCompactCurrency, formatCurrency, formatEvery, formatNumber } from "../format";
 import { computeMetricValue } from "../metrics";
 import type { MetricDef, SelectedGeo, SummaryFeature } from "../types";
@@ -52,7 +52,7 @@ export function PlaceCard({
         ×
       </button>
       <div className="place-card-kicker">
-        {levelLabel(geo.level)} · {periodPhrase}
+        {levelLabel(geo.level, geo.geoid)} · {periodPhrase}
         {filtered && " · filtered"}
       </div>
       <h2 className="place-card-title">{geo.name}</h2>
@@ -83,6 +83,12 @@ export function PlaceCard({
               </>
             )}
           </p>
+          {isNeighborhood(geo.geoid) && perResident != null && (
+            <p className="place-card-note">
+              Neighborhood population is estimated: 2020 Census counts scaled to Baltimore
+              City's current ACS total.
+            </p>
+          )}
         </>
       )}
 

@@ -26,7 +26,13 @@ export function parseSelectionKey(key: string): { level: GeoLevel; geoid: string
   return { level, geoid };
 }
 
-export function levelLabel(level: GeoLevel): string {
+/** Baltimore City neighborhoods (NSAs) ride in the place layer with ids like "nsa-canton". */
+export function isNeighborhood(geoid: string | undefined): boolean {
+  return typeof geoid === "string" && geoid.startsWith("nsa-");
+}
+
+export function levelLabel(level: GeoLevel, geoid?: string): string {
+  if (level === "place" && isNeighborhood(geoid)) return "Baltimore neighborhood";
   switch (level) {
     case "state":
       return "State";
