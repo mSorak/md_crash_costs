@@ -35,8 +35,26 @@ _MEASURES = """
     SUM(CASE WHEN nonmotorist THEN 1 ELSE 0 END) AS nm_crashes,
     COALESCE(SUM(CASE WHEN nonmotorist THEN n_fatalities_person END), 0) AS nm_deaths,
     COALESCE(SUM(CASE WHEN nonmotorist THEN n_injuries_person END), 0) AS nm_injuries,
-    COALESCE(SUM(CASE WHEN nonmotorist THEN cost_total END), 0) AS nm_cost
+    COALESCE(SUM(CASE WHEN nonmotorist THEN cost_total END), 0) AS nm_cost,
+    COALESCE(SUM(cost_medical), 0) + COALESCE(SUM(cost_ems), 0) AS c_medical,
+    COALESCE(SUM(cost_marketprod), 0) + COALESCE(SUM(cost_householdprod), 0) AS c_productivity,
+    COALESCE(SUM(cost_propdamage), 0) AS c_property,
+    COALESCE(SUM(cost_congestion), 0) AS c_congestion,
+    COALESCE(SUM(cost_insuranceadmin), 0) + COALESCE(SUM(cost_legalcosts), 0)
+        + COALESCE(SUM(cost_workplacecosts), 0) AS c_admin_legal,
+    COALESCE(SUM(cost_total_economic), 0) AS c_economic,
+    COALESCE(SUM(cost_qalys), 0) AS c_quality_of_life
 """
+
+# The report's cost "receipt": NHTSA's comprehensive cost components, grouped into a few lines that add up
+# to economic cost, plus quality of life, to the total.
+RECEIPT_LINES = [
+    ("c_medical", "Medical care and EMS"),
+    ("c_productivity", "Lost work and productivity"),
+    ("c_property", "Property damage"),
+    ("c_congestion", "Traffic delay"),
+    ("c_admin_legal", "Insurance, legal, workplace"),
+]
 
 
 def _iso(d: date) -> str:
@@ -99,6 +117,9 @@ def _with_rates(m: dict[str, Any], population: float | None, years: float) -> di
     out["nm_share_cost"] = m["nm_cost"] / m["cost"] if m["cost"] else None
     out["nm_share_deaths"] = m["nm_deaths"] / m["deaths"] if m["deaths"] else None
     out["nm_share_crashes"] = m["nm_crashes"] / m["n_crashes"] if m["n_crashes"] else None
+    out["c_per_resident_year"] = (
+        {k: m[k] / population / years for k in m if k.startswith("c_")} if ok else None
+    )
     return out
 
 
@@ -268,6 +289,7 @@ def build_report(level: str, geoid: str | None, load_geo_props) -> dict[str, Any
             "is_fixture": bool(meta.get("is_fixture", False)),
         },
         "windows": w,
+        "receipt_lines": [{"key": k, "label": lbl} for k, lbl in RECEIPT_LINES],
         "compare": compare,
         "months": _months(level, geoid if level != "state" else None, w["trend"]),
         "factors": {"self": factors_self, "state": factors_state},

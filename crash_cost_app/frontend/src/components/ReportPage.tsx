@@ -23,6 +23,14 @@ interface Measures {
   nm_share_cost: number | null;
   nm_share_deaths: number | null;
   nm_share_crashes: number | null;
+  c_medical: number;
+  c_productivity: number;
+  c_property: number;
+  c_congestion: number;
+  c_admin_legal: number;
+  c_economic: number;
+  c_quality_of_life: number;
+  c_per_resident_year: Record<string, number> | null;
 }
 
 interface CompareRow {
@@ -69,6 +77,7 @@ export interface ReportData {
     is_fixture: boolean;
   };
   windows: { last12: { from: string; to: string }; trend: { from: string; to: string } };
+  receipt_lines: Array<{ key: string; label: string }>;
   compare: CompareRow[];
   months: MonthRow[];
   factors: { self: FactorShares; state: FactorShares };
@@ -93,15 +102,6 @@ function rate(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
   return v < 10 ? v.toFixed(1) : formatNumber(Math.round(v));
 }
-function Versus({ a, b, name }: { a: number | null; b: number | null | undefined; name: string }) {
-  if (a == null || b == null || b <= 0) return null;
-  const r = a / b;
-  const who = `${name}${name.endsWith("s") ? "'" : "'s"}`;
-  if (r >= 0.9 && r <= 1.1) return <>about the same as {who}</>;
-  if (r > 1) return <><strong>{r.toFixed(1)} times</strong> {who}</>;
-  return <><strong>{Math.round((1 - r) * 100)}% lower</strong> than {who}</>;
-}
-
 function titleCaseRoad(s: string): string {
   return s
     .toLowerCase()
@@ -161,7 +161,6 @@ export function ReportPage({ selectionKey }: { selectionKey: string }) {
 function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: boolean; onMapReady: () => void }) {
   const self = data.compare[0];
   const county = data.compare.find((c) => c.role === "county");
-  const state = data.compare.find((c) => c.role === "state");
   const others = data.compare.slice(1);
   const L = self.last12;
   const T = self.trend;
@@ -275,19 +274,12 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
         <div className="report-grid">
           {/* Comparison table */}
           <section className="report-block report-compare">
-            <h2>How it compares</h2>
-            {L.cost_per_resident_year != null && (county || state) && (
-              <p className="report-lede">
-                Crash costs per resident over the last 12 months are{" "}
-                {county && <Versus a={L.cost_per_resident_year} b={county.last12.cost_per_resident_year} name={county.name} />}
-                {county && state && " and "}
-                {state && <Versus a={L.cost_per_resident_year} b={state.last12.cost_per_resident_year} name="Maryland" />}.
-              </p>
-            )}
-            <table className="report-table">
+            <h2>What crashes cost here</h2>
+            <Receipt data={data} />
+            <table className="report-table report-table--rates">
               <thead>
                 <tr>
-                  <th />
+                  <th>Harm, yearly average over {span}</th>
                   <th className="report-col-self">{shortName(self.name)}</th>
                   {others.map((o) => (
                     <th key={o.role}>{shortName(o.name)}</th>
@@ -295,14 +287,12 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
                 </tr>
               </thead>
               <tbody>
-                <Row label="Cost per resident, last 12 months" rows={data.compare} get={(c) => formatCurrency(c.last12.cost_per_resident_year)} />
-                <Row label="Cost per resident a year*" rows={data.compare} get={(c) => formatCurrency(c.trend.cost_per_resident_year)} />
-                <Row label="Deaths per 100,000 residents a year*" rows={data.compare} get={(c) => rate(c.trend.deaths_per_100k_year)} />
-                <Row label="Injuries per 100,000 a year*" rows={data.compare} get={(c) => rate(c.trend.injuries_per_100k_year)} />
-                <Row label="Crashes that kill or injure*" rows={data.compare} get={(c) => pct(c.trend.n_crashes ? c.trend.n_fatal_injury / c.trend.n_crashes : null)} />
+                <Row label="Deaths per 100,000 residents" rows={data.compare} get={(c) => rate(c.trend.deaths_per_100k_year)} />
+                <Row label="Injuries per 100,000 residents" rows={data.compare} get={(c) => rate(c.trend.injuries_per_100k_year)} />
+                <Row label="Crash costs per resident" rows={data.compare} get={(c) => formatCurrency(c.trend.cost_per_resident_year)} />
               </tbody>
             </table>
-            <p className="report-foot">* Average over {span}, {fmtMonthYear(data.windows.trend.from)} to {fmtMonthYear(through)}.</p>
+            <p className="report-foot">{fmtMonthYear(data.windows.trend.from)} to {fmtMonthYear(through)}.</p>
           </section>
 
           {/* Map */}
@@ -315,9 +305,9 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
               onReady={onMapReady}
             />
             <div className="report-map-legend">
-              <span><i className="dot dot--fatal" /> Fatal crash</span>
-              {!data.map.fatal_only && <span><i className="dot dot--injury" /> Injury crash</span>}
-              <span><i className="dot dot--nm" /> Involved a pedestrian or cyclist</span>
+              <span><i className="dot dot--fatal" /> Fatal</span>
+              {!data.map.fatal_only && <span><i className="dot dot--injury" /> Injury</span>}
+              <span><i className="dot dot--nm" /> Pedestrian or cyclist involved</span>
             </div>
             <p className="report-foot">
               Last 12 months{data.map.fatal_only ? "; fatal crashes only, as there are too many injury crashes to show" : ""}.
@@ -372,7 +362,7 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
                 measure="cost"
                 provisionalMonth={provisionalMonth}
                 partialMonth={partialMonth}
-                height={150}
+                height={125}
               />
             </div>
           </section>
@@ -443,6 +433,63 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
         </footer>
       </article>
     </div>
+  );
+}
+
+/**
+ * The cost "receipt": NHTSA's comprehensive cost components for the last 12 months, adding up to
+ * economic cost, then quality of life, then the total. Each line also shows the cost per resident
+ * here, in the county and in Maryland.
+ */
+function Receipt({ data }: { data: ReportData }) {
+  const self = data.compare[0];
+  const others = data.compare.slice(1);
+  const L = self.last12;
+  const perRes = (c: CompareRow, key: string) => c.last12.c_per_resident_year?.[key] ?? null;
+  const money = (v: number | null) => (v == null ? "—" : formatCurrency(Math.round(v)));
+  const hasPop = L.c_per_resident_year != null;
+  const line = (key: string, label: string, cls = "", note?: string) => (
+    <tr key={key} className={cls}>
+      <th scope="row">
+        {label}
+        {note && <span className="receipt-note">{note}</span>}
+      </th>
+      <td>{formatCompactCurrency(key === "total" ? L.cost : (L as unknown as Record<string, number>)[key])}</td>
+      {hasPop && (
+        <td className="report-col-self">
+          {money(key === "total" ? L.cost_per_resident_year : perRes(self, key))}
+        </td>
+      )}
+      {hasPop &&
+        others.map((o) => (
+          <td key={o.role}>{money(key === "total" ? o.last12.cost_per_resident_year : perRes(o, key))}</td>
+        ))}
+    </tr>
+  );
+  return (
+    <table className="report-table receipt">
+      <thead>
+        <tr>
+          <th>Last 12 months</th>
+          <th>Total</th>
+          {hasPop && <th className="report-col-self">Per resident</th>}
+          {hasPop &&
+            others.map((o) => (
+              <th key={o.role}>
+                {shortName(o.name)}
+                <br />
+                per resident
+              </th>
+            ))}
+        </tr>
+      </thead>
+      <tbody>
+        {data.receipt_lines.map((l) => line(l.key, l.label, "receipt-item"))}
+        {line("c_economic", "Economic costs", "receipt-subtotal")}
+        {line("c_quality_of_life", "Quality of life", "receipt-item receipt-qol", "pain, lost health and lives cut short")}
+        {line("total", "Total crash costs", "receipt-total")}
+      </tbody>
+    </table>
   );
 }
 

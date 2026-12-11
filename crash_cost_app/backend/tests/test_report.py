@@ -74,3 +74,13 @@ def test_report_errors():
     assert client.get("/api/report", params={"level": "place", "geoid": "nope"}).status_code == 404
     assert client.get("/api/report", params={"level": "place"}).status_code == 400
     assert client.get("/api/report", params={"level": "planet"}).status_code == 404
+
+
+def test_receipt_lines_add_up_to_the_total():
+    rep = _get("/api/report", level="place", geoid=_neighborhood_ids()[0])
+    m = rep["compare"][0]["last12"]
+    items = sum(m[line["key"]] for line in rep["receipt_lines"])
+    assert abs(items - m["c_economic"]) <= 1e-4 * m["cost"] + 1
+    assert abs(m["c_economic"] + m["c_quality_of_life"] - m["cost"]) <= 1e-4 * m["cost"] + 1
+    per = m["c_per_resident_year"]
+    assert abs(per["c_economic"] + per["c_quality_of_life"] - m["cost_per_resident_year"]) < 0.01
