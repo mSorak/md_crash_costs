@@ -1,4 +1,4 @@
-import type { ChangeEvent } from "react";
+import { useState, type ChangeEvent } from "react";
 import type { CrashType, Filters, Metadata } from "../types";
 import { BASEMAPS } from "../config";
 import {
@@ -66,6 +66,9 @@ export function FilterBar({
   onFiltersChange,
   onBasemapChange,
 }: Props) {
+  const [open, setOpen] = useState(false);
+  const extraCount =
+    filters.crashTypes.length + (filters.nonmotoristInvolved ? 1 : 0);
   const toggleInArray = <T,>(arr: T[], v: T): T[] =>
     arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
 
@@ -111,7 +114,7 @@ export function FilterBar({
   })).filter((group) => group.metrics.length > 0);
 
   return (
-    <div className="filter-bar" role="region" aria-label="Map filters">
+    <div className={`filter-bar${open ? " is-open" : ""}`} role="region" aria-label="Map filters">
       <div className="filter-bar-inner">
         <div className="filter-row">
           <label className="filter-field filter-field-metric">
@@ -199,6 +202,15 @@ export function FilterBar({
             </select>
           </label>
         </div>
+
+        <button
+          type="button"
+          className="link-button filter-more-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? "Fewer filters" : `More filters${extraCount ? ` (${extraCount} on)` : ""}`}
+        </button>
 
         <div className="filter-row filter-row-secondary">
           <label className="checkbox-line">

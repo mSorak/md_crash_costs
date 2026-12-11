@@ -1040,3 +1040,232 @@ body,
     padding: 24px 16px 36px;
   }
 }
+
+/* ── Map search, place card and hint ───────────────────────────────── */
+
+.map-search {
+  position: absolute;
+  z-index: 110;
+  top: 16px;
+  left: 16px;
+  width: min(340px, calc(100% - 80px));
+}
+
+.map-search .geo-search-input {
+  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.12);
+  background: var(--surface);
+}
+
+.geo-search-detail {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.place-card {
+  position: absolute;
+  z-index: 105;
+  top: 70px;
+  left: 16px;
+  width: min(340px, calc(100% - 32px));
+  padding: 14px 16px 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(28, 25, 23, 0.14);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.place-card-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  border: none;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.place-card-kicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding-right: 20px;
+}
+
+.place-card-title {
+  margin: 2px 0 8px;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.3rem;
+  color: var(--accent-dark);
+}
+
+.place-card-line {
+  margin: 0 0 4px;
+}
+
+.place-card-cost strong {
+  color: var(--accent-dark);
+}
+
+.place-card-compare {
+  color: var(--text-muted);
+}
+
+.place-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(28, 25, 23, 0.08);
+}
+
+.place-card-button {
+  padding: 5px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent-dark);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.place-card-button:hover {
+  background: rgba(194, 65, 12, 0.08);
+}
+
+.map-hint {
+  position: absolute;
+  z-index: 100;
+  top: 16px;
+  right: 56px;
+  max-width: calc(100% - 420px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--panel-border);
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-more,
+.filter-more-toggle {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Hero: first paragraph only until "Read more"; compact stat row. */
+  .hero-intro + .hero-intro {
+    display: none;
+  }
+
+  .hero.is-expanded .hero-intro + .hero-intro {
+    display: block;
+  }
+
+  .hero-more {
+    display: inline;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 14px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .hero.is-expanded .hero-more {
+    display: none;
+  }
+
+  .hero-title {
+    font-size: 1.7rem;
+  }
+
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hero-stat {
+    padding: 10px;
+  }
+
+  .hero-stat-label {
+    font-size: 9.5px;
+  }
+
+  .hero-stat-value {
+    font-size: 1.25rem;
+  }
+
+  .hero-stat-note {
+    display: none;
+  }
+
+  .hero-asof {
+    grid-column: 1 / -1;
+  }
+
+  /* Filters: metric and period stay; the rest behind "More filters". */
+  .filter-more-toggle {
+    display: inline;
+    align-self: flex-start;
+  }
+
+  .filter-bar:not(.is-open) .filter-row-secondary,
+  .filter-bar:not(.is-open) .filter-field-basemap {
+    display: none;
+  }
+
+  .map-search {
+    top: 10px;
+    left: 10px;
+    width: calc(100% - 60px);
+  }
+
+  .map-hint {
+    display: none;
+  }
+
+  .place-card {
+    top: auto;
+    bottom: 10px;
+    left: 10px;
+    width: calc(100% - 20px);
+  }
+
+  .legend-panel {
+    display: block;
+    bottom: 10px;
+    left: 10px;
+    width: auto;
+    max-width: 60%;
+    padding: 8px 10px;
+  }
+
+  .legend-panel h2 {
+    font-size: 11px;
+    margin-bottom: 6px;
+  }
+
+  .legend-panel p {
+    display: none;
+  }
+
+  .place-card ~ .legend-panel {
+    display: none;
+  }
+}

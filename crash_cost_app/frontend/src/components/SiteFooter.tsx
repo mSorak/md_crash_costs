@@ -16,6 +16,11 @@ export function SiteFooter() {
           ))}
         </ul>
         <p className="footer-attribution">{footerContent.attribution}</p>
+        <p className="footer-support">
+          <a href="https://ko-fi.com/mattperfectnumbers" target="_blank" rel="noreferrer">
+            Support this project on Ko-fi
+          </a>
+        </p>
       </div>
     </footer>
   );

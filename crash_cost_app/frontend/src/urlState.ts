@@ -47,8 +47,14 @@ export function readFiltersFromUrl(search: URLSearchParams): Partial<Filters> {
   return partial;
 }
 
-export function writeUrlState(selections: SelectedGeo[], filters: Filters): void {
+export function writeUrlState(
+  selections: SelectedGeo[],
+  filters: Filters,
+  focusKey: string | null = null,
+): void {
   const params = new URLSearchParams(window.location.search);
+  if (focusKey) params.set("focus", focusKey);
+  else params.delete("focus");
   const geos = encodeGeosInUrl(selections);
   if (geos) params.set(GEO_PARAM, geos);
   else params.delete(GEO_PARAM);

@@ -1,4 +1,5 @@
 import type { GeoLevel, Level } from "./types";
+import { formatGeoName } from "./format";
 import { makeSelection } from "./geoSelection";
 
 export interface SearchEntry {
@@ -6,41 +7,132 @@ export interface SearchEntry {
   level: GeoLevel;
   geoid: string;
   name: string;
+  /** Second line in results, e.g. the county a tract is in. */
+  detail?: string;
   searchText: string;
 }
 
-const SEARCH_LEVELS: Level[] = ["county", "place"];
+type GeoByLevel = Partial<Record<Level, GeoJSON.FeatureCollection>>;
 
+function featureName(props: { GEOID?: string; name?: string; NAMELSAD?: string }): string {
+  return String(props?.name ?? props?.NAMELSAD ?? props?.GEOID ?? "");
+}
+
+/**
+ * Index of searchable geographies. Counties and places are always included;
+ * tracts only when `levels` asks for them (the map search), labelled with
+ * their county so "Census Tract 7021" is findable and unambiguous.
+ */
 export function buildSearchIndex(
-  geoByLevel: Partial<Record<Level, GeoJSON.FeatureCollection>>,
+  geoByLevel: GeoByLevel,
+  levels: Level[] = ["county", "place"],
 ): SearchEntry[] {
   const entries: SearchEntry[] = [];
+  const countyNames = new Map<string, string>();
+  for (const feat of geoByLevel.county?.features ?? []) {
+    const props = feat.properties as { GEOID?: string; name?: string };
+    if (props?.GEOID) countyNames.set(String(props.GEOID), formatGeoName(featureName(props)));
+  }
 
-  for (const level of SEARCH_LEVELS) {
+  for (const level of levels) {
     const geo = geoByLevel[level];
     if (!geo) continue;
     for (const feat of geo.features) {
-      const props = feat.properties as { GEOID?: string; name?: string; NAMELSAD?: string };
+      const props = feat.properties as {
+        GEOID?: string;
+        name?: string;
+        NAMELSAD?: string;
+        COUNTYFP?: string;
+      };
       const geoid = props?.GEOID;
       if (!geoid) continue;
-      const name = props?.name ?? props?.NAMELSAD ?? geoid;
-      const sel = makeSelection(level, String(geoid), String(name));
+      const name = featureName(props);
+      const sel = makeSelection(level, String(geoid), name);
+      let detail: string | undefined;
+      if (level === "tract") {
+        const countyGeoid = String(geoid).slice(0, 5);
+        detail = countyNames.get(countyGeoid);
+      }
       entries.push({
         key: sel.key,
         level,
         geoid: sel.geoid,
         name: sel.name,
-        searchText: String(name).toLowerCase(),
+        detail,
+        searchText: `${name} ${detail ?? ""}`.toLowerCase(),
       });
     }
   }
 
-  entries.sort((a, b) => a.name.localeCompare(b.name));
+  const levelOrder: Record<string, number> = { county: 0, place: 1, tract: 2 };
+  entries.sort(
+    (a, b) => levelOrder[a.level] - levelOrder[b.level] || a.name.localeCompare(b.name),
+  );
   return entries;
 }
 
+/**
+ * Match every word of the query. Names that start with the query rank first,
+ * then counties, places and tracts in that order.
+ */
 export function searchGeographies(query: string, index: SearchEntry[], limit = 12): SearchEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  return index.filter((e) => e.searchText.includes(q)).slice(0, limit);
+  const words = q.split(/\s+/).filter(Boolean);
+  const hits = index.filter((e) => words.every((w) => e.searchText.includes(w)));
+  const starts = hits.filter((e) => e.name.toLowerCase().startsWith(q));
+  const rest = hits.filter((e) => !e.name.toLowerCase().startsWith(q));
+  return [...starts, ...rest].slice(0, limit);
+}
+
+export function searchLevelLabel(level: GeoLevel): string {
+  switch (level) {
+    case "county":
+      return "County";
+    case "place":
+      return "City or town";
+    case "tract":
+      return "Neighborhood (census tract)";
+    default:
+      return "State";
+  }
+}
+
+/** [west, south, east, north] of a GeoJSON feature. */
+export function featureBounds(feature: GeoJSON.Feature): [number, number, number, number] | null {
+  let w = Infinity;
+  let s = Infinity;
+  let e = -Infinity;
+  let n = -Infinity;
+  const visit = (coords: unknown): void => {
+    if (!Array.isArray(coords)) return;
+    if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+      const [x, y] = coords as [number, number];
+      if (x < w) w = x;
+      if (x > e) e = x;
+      if (y < s) s = y;
+      if (y > n) n = y;
+      return;
+    }
+    for (const c of coords) visit(c);
+  };
+  const g = feature.geometry;
+  if (!g) return null;
+  if (g.type === "GeometryCollection") {
+    for (const sub of g.geometries) visit((sub as { coordinates?: unknown }).coordinates);
+  } else {
+    visit((g as { coordinates?: unknown }).coordinates);
+  }
+  return Number.isFinite(w) ? [w, s, e, n] : null;
+}
+
+export function findFeature(
+  geoByLevel: GeoByLevel,
+  level: GeoLevel,
+  geoid: string,
+): GeoJSON.Feature | undefined {
+  if (level === "state") return undefined;
+  return geoByLevel[level]?.features.find(
+    (f) => String((f.properties as { GEOID?: string })?.GEOID) === geoid,
+  );
 }

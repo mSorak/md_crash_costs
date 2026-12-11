@@ -1,15 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import type { SearchEntry } from "../buildSearchIndex";
-import { searchGeographies } from "../buildSearchIndex";
+import { searchGeographies, searchLevelLabel } from "../buildSearchIndex";
 import { dashboardContent } from "../content/dashboard";
 
 interface Props {
   index: SearchEntry[];
   selectedKeys: Set<string>;
   onSelect: (entry: SearchEntry) => void;
+  /** Unique input id when more than one search box is on the page. */
+  inputId?: string;
+  placeholder?: string;
+  /** Grey out entries already in `selectedKeys` (the compare search does). */
+  disableSelected?: boolean;
+  className?: string;
 }
 
-export function GeoSearchBar({ index, selectedKeys, onSelect }: Props) {
+export function GeoSearchBar({
+  index,
+  selectedKeys,
+  onSelect,
+  inputId = "geo-search-input",
+  placeholder = dashboardContent.searchPlaceholder,
+  disableSelected = true,
+  className,
+}: Props) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -54,15 +68,15 @@ export function GeoSearchBar({ index, selectedKeys, onSelect }: Props) {
   }
 
   return (
-    <div className="geo-search" ref={wrapRef}>
-      <label className="sr-only" htmlFor="geo-search-input">
-        {dashboardContent.searchPlaceholder}
+    <div className={`geo-search${className ? ` ${className}` : ""}`} ref={wrapRef}>
+      <label className="sr-only" htmlFor={inputId}>
+        {placeholder}
       </label>
       <input
-        id="geo-search-input"
+        id={inputId}
         type="search"
         className="geo-search-input"
-        placeholder={dashboardContent.searchPlaceholder}
+        placeholder={placeholder}
         value={query}
         autoComplete="off"
         onChange={(e) => {
@@ -75,7 +89,7 @@ export function GeoSearchBar({ index, selectedKeys, onSelect }: Props) {
       {open && query.trim() && results.length > 0 && (
         <ul className="geo-search-results" role="listbox">
           {results.map((entry, i) => {
-            const already = selectedKeys.has(entry.key);
+            const already = disableSelected && selectedKeys.has(entry.key);
             return (
               <li key={entry.key}>
                 <button
@@ -87,10 +101,11 @@ export function GeoSearchBar({ index, selectedKeys, onSelect }: Props) {
                   onMouseEnter={() => setHighlight(i)}
                   onClick={() => pick(entry)}
                 >
-                  <span className="geo-search-name">{entry.name}</span>
-                  <span className="geo-search-level">
-                    {entry.level === "county" ? "County" : "Place / CDP"}
+                  <span className="geo-search-name">
+                    {entry.name}
+                    {entry.detail && <span className="geo-search-detail">{entry.detail}</span>}
                   </span>
+                  <span className="geo-search-level">{searchLevelLabel(entry.level)}</span>
                   {already && <span className="geo-search-added">Added</span>}
                 </button>
               </li>
@@ -99,7 +114,7 @@ export function GeoSearchBar({ index, selectedKeys, onSelect }: Props) {
         </ul>
       )}
       {open && query.trim() && results.length === 0 && (
-        <div className="geo-search-empty">No matching counties or places.</div>
+        <div className="geo-search-empty">No matching places.</div>
       )}
     </div>
   );

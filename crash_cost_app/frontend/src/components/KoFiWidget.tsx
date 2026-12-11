@@ -16,6 +16,9 @@ function drawKofi(): void {
 /** Loads Ko-fi floating support widget site-wide. */
 export function KoFiWidget() {
   useEffect(() => {
+    // The floating button covers the map on phones; the footer links to
+    // Ko-fi there instead.
+    if (window.matchMedia("(max-width: 768px)").matches) return;
     const existing = document.querySelector(`script[src="${KOFI_SCRIPT}"]`);
     if (existing) {
       drawKofi();

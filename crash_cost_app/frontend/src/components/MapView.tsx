@@ -21,6 +21,25 @@ export interface GeoClickPayload {
   name: string;
 }
 
+/** A place to fly to and outline. `nonce` re-triggers the flight for the same place. */
+export interface MapFocus {
+  key: string;
+  level: Level;
+  bounds: [number, number, number, number];
+  nonce: number;
+}
+
+const LEVEL_MIN_ZOOM: Record<Level, number> = {
+  county: 6.5,
+  place: ZOOM.placeMin + 0.2,
+  tract: ZOOM.tractMin + 0.2,
+};
+const LEVEL_MAX_ZOOM: Record<Level, number> = {
+  county: ZOOM.countyMax - 0.2,
+  place: ZOOM.placeMax - 0.2,
+  tract: 15,
+};
+
 interface Props {
   basemapStyleUrl: string;
   geoByLevel: GeoByLevel;
@@ -33,6 +52,7 @@ interface Props {
   onScaleChange: (scale: Scale | null) => void;
   onGeoClick: (payload: GeoClickPayload) => void;
   onCrashClick: (crash: CrashPoint) => void;
+  focus?: MapFocus | null;
 }
 
 export function MapView({
@@ -47,6 +67,7 @@ export function MapView({
   onScaleChange,
   onGeoClick,
   onCrashClick,
+  focus = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -64,6 +85,9 @@ export function MapView({
       minZoom: 5,
       maxZoom: 18,
       attributionControl: { compact: true },
+      // One finger / plain scroll moves the page; two fingers / Ctrl+scroll
+      // move the map. Stops the map from trapping page scrolling.
+      cooperativeGestures: true,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
@@ -78,6 +102,9 @@ export function MapView({
 
     mapRef.current = map;
     overlayRef.current = overlay;
+    if (new URLSearchParams(window.location.search).get("debug") === "1") {
+      (window as unknown as { __map?: maplibregl.Map }).__map = map;
+    }
     popupRef.current = popup;
 
     const report = () => {
@@ -106,6 +133,26 @@ export function MapView({
     if (!map) return;
     map.setStyle(basemapStyleUrl);
   }, [basemapStyleUrl]);
+
+  // Fly to a searched or linked place, at a zoom that shows its level.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focus) return;
+    const [w, s, e, n] = focus.bounds;
+    const cam = map.cameraForBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      { padding: 60 },
+    );
+    if (!cam) return;
+    const z = Math.min(
+      LEVEL_MAX_ZOOM[focus.level],
+      Math.max(LEVEL_MIN_ZOOM[focus.level], cam.zoom ?? LEVEL_MIN_ZOOM[focus.level]),
+    );
+    map.flyTo({ center: cam.center, zoom: z, duration: 1200, essential: true });
+  }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeLevel: Level = levelForZoom(zoom);
   const activeSummary = summaryByLevel[activeLevel];
@@ -165,6 +212,7 @@ export function MapView({
               (feature.properties as { GEOID?: string })?.GEOID,
             );
             const key = geoid ? selectionKey(level, geoid) : "";
+            if (key && key === focus?.key) return [28, 25, 23, 255];
             if (key && selectedKeys.has(key)) {
               const c = selectionColors.get(key);
               if (c) return [c[0], c[1], c[2], 255];
@@ -176,14 +224,15 @@ export function MapView({
               (feature.properties as { GEOID?: string })?.GEOID,
             );
             const key = geoid ? selectionKey(level, geoid) : "";
+            if (key && key === focus?.key) return 4;
             if (key && selectedKeys.has(key)) return 3;
             return level === "county" ? 1.5 : 0.5;
           },
           lineWidthUnits: "pixels",
           updateTriggers: {
             getFillColor: [summary, levelScale, metricDef?.id],
-            getLineColor: [selectedKeys, selectionColors],
-            getLineWidth: [selectedKeys],
+            getLineColor: [selectedKeys, selectionColors, focus?.key],
+            getLineWidth: [selectedKeys, focus?.key],
           },
           onHover: (info) => handleHover(info, level),
           onClick: (info) => handleGeoClick(info, level),
@@ -235,6 +284,7 @@ export function MapView({
     selectedKeys,
     selectionColors,
     metricDef,
+    focus?.key,
   ]);
 
   useEffect(() => {
@@ -374,7 +424,7 @@ function crashMetricValue(p: CrashPoint, metric: MetricDef | undefined): number 
 }
 
 function popupMoreHint(locationName: string): string {
-  return `<div class="popup-more-hint">Click to compare ${escapeHtml(locationName)}</div>`;
+  return `<div class="popup-more-hint">Click for a summary of ${escapeHtml(locationName)} and to add it to the comparison</div>`;
 }
 
 function escapeHtml(s: string): string {
