@@ -44,6 +44,11 @@ export function computeMetricValue(
 
   let value = Number(raw) / Number(denom);
   if (metric.rate_per != null) value *= metric.rate_per;
+  // Per-resident rates are annual averages over the selected window.
+  if (metric.denominator === "population") {
+    const years = row["window_years"];
+    if (typeof years === "number" && years > 0) value /= years;
+  }
   return value;
 }
 

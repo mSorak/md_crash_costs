@@ -35,11 +35,14 @@ import { fetchCrashes, fetchGeo, fetchMetadata, fetchSummary } from "./api";
 import type { Scale } from "./colorScale";
 import { buildFilterArgs, filterArgsKey, isDateRangeInvalid } from "./filterArgs";
 import { buildSummaryCache, type SummaryCache } from "./summaryCache";
+import { DEFAULT_PERIOD, resolvePeriod } from "./periods";
+import { loadHeadline, type Headline } from "./headline";
 import { decodeGeosFromUrl, getGeosParam, readFiltersFromUrl, writeUrlState } from "./urlState";
 
 type GeoByLevel = Partial<Record<Level, GeoJSON.FeatureCollection>>;
 
 const DEFAULT_FILTERS: Filters = {
+  period: DEFAULT_PERIOD,
   dateFrom: "",
   dateTo: "",
   crashTypes: [],
@@ -69,6 +72,22 @@ export function App() {
   const [selections, setSelections] = useState<SelectedGeo[]>([MARYLAND_BASELINE]);
   const [pulseKey, setPulseKey] = useState<string | null>(null);
   const [selectedCrash, setSelectedCrash] = useState<CrashPoint | null>(null);
+  const [headline, setHeadline] = useState<Headline | null>(null);
+
+  useEffect(() => {
+    if (!metadata) return;
+    let cancelled = false;
+    loadHeadline(metadata)
+      .then((h) => {
+        if (!cancelled) setHeadline(h);
+      })
+      .catch(() => {
+        /* Headline is decorative; the map still works without it. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [metadata]);
 
   const urlSelectionsInit = useRef(false);
 
@@ -87,9 +106,15 @@ export function App() {
     }
   }, [activeTab]);
 
-  const filterArgs = useMemo(() => buildFilterArgs(filters), [filters]);
+  // Presets resolve to dates against the release's data_through, so the
+  // URL can carry "t=12m" and still show the newest data next month.
+  const effectiveFilters = useMemo<Filters>(
+    () => (metadata ? { ...filters, ...resolvePeriod(filters.period, metadata, filters) } : filters),
+    [filters, metadata],
+  );
+  const filterArgs = useMemo(() => buildFilterArgs(effectiveFilters), [effectiveFilters]);
   const filterKey = filterArgsKey(filterArgs);
-  const dateRangeInvalid = isDateRangeInvalid(filters);
+  const dateRangeInvalid = isDateRangeInvalid(effectiveFilters);
 
   const resolveGeoName = useCallback(
     (level: string, geoid: string): string | null => {
@@ -117,9 +142,7 @@ export function App() {
         setMetadata(meta);
         setFilters((f) => ({
           ...f,
-          metric: f.metric || meta.default_metric,
-          dateFrom: f.dateFrom || meta.min_crash_date || "",
-          dateTo: f.dateTo || meta.max_crash_date || "",
+          metric: meta.metrics.some((m) => m.id === f.metric) ? f.metric : meta.default_metric,
         }));
         const levels: Level[] = meta.levels;
         const geos = await Promise.all(levels.map((l) => fetchGeo(l).then((g) => [l, g] as const)));
@@ -299,6 +322,7 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         showHero={activeTab === "map"}
+        headline={headline}
       />
 
       {activeTab === "map" && (

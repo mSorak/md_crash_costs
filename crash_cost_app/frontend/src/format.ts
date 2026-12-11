@@ -39,7 +39,45 @@ export function formatMetric(value: number | null | undefined, metric: MetricDef
 
 export function formatCurrency(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  if (Math.abs(v) >= 10_000_000) return formatCompactCurrency(v);
   return currencyFmt.format(v);
+}
+
+/** $37.3B, $412M, $84K: for headline figures and large totals. */
+export function formatCompactCurrency(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  const abs = Math.abs(v);
+  const sign = v < 0 ? "-" : "";
+  const fmt = (n: number, unit: string) => {
+    const digits = n >= 100 ? 0 : 1;
+    const text = n.toFixed(digits).replace(/\.0$/, "");
+    return `${sign}$${text}${unit}`;
+  };
+  if (abs >= 1e9) return fmt(abs / 1e9, "B");
+  if (abs >= 1e6) return fmt(abs / 1e6, "M");
+  if (abs >= 1e4) return fmt(abs / 1e3, "K");
+  return currencyFmt.format(v);
+}
+
+/**
+ * "every 5 minutes", "every 18 hours", "every 3 days": how often something
+ * happens, given a count over a window in years.
+ */
+export function formatEvery(count: number | null | undefined, windowYears: number): string | null {
+  if (!count || count <= 0 || !windowYears) return null;
+  const minutes = (windowYears * 365.25 * 24 * 60) / count;
+  if (minutes < 1) return `every ${Math.max(1, Math.round(minutes * 60))} seconds`;
+  if (minutes < 90) {
+    const m = Math.round(minutes);
+    return m === 1 ? "every minute" : `every ${m} minutes`;
+  }
+  const hours = minutes / 60;
+  if (hours < 36) {
+    const h = Math.round(hours);
+    return h === 1 ? "every hour" : `every ${h} hours`;
+  }
+  const d = Math.round(hours / 24);
+  return d === 1 ? "every day" : `every ${d} days`;
 }
 
 export function formatNumber(v: number | null | undefined): string {

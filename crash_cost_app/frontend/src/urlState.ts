@@ -33,8 +33,12 @@ export function readFiltersFromUrl(search: URLSearchParams): Partial<Filters> {
   const partial: Partial<Filters> = {};
   const metric = search.get("metric");
   if (metric) partial.metric = metric;
+  const period = search.get("t");
   const from = search.get("from");
   const to = search.get("to");
+  if (period) partial.period = period;
+  // Links from before presets carried only dates: treat them as custom.
+  else if (from || to) partial.period = "custom";
   if (from) partial.dateFrom = from;
   if (to) partial.dateTo = to;
   const types = search.get("types");
@@ -49,9 +53,11 @@ export function writeUrlState(selections: SelectedGeo[], filters: Filters): void
   if (geos) params.set(GEO_PARAM, geos);
   else params.delete(GEO_PARAM);
   params.set("metric", filters.metric);
-  if (filters.dateFrom) params.set("from", filters.dateFrom);
+  params.set("t", filters.period);
+  const custom = filters.period === "custom";
+  if (custom && filters.dateFrom) params.set("from", filters.dateFrom);
   else params.delete("from");
-  if (filters.dateTo) params.set("to", filters.dateTo);
+  if (custom && filters.dateTo) params.set("to", filters.dateTo);
   else params.delete("to");
   if (filters.crashTypes.length) params.set("types", filters.crashTypes.join(","));
   else params.delete("types");

@@ -2,9 +2,8 @@
  * Main site copy — edit freely. Used for the hero, navigation labels, and
  * document title.
  *
- * Hero stats are from `crash_cost_eval.csv` (Maryland police-reported crashes,
- * comprehensive costs in 2025 USD). Population: sum of 2024 ACS county
- * totals in the map (~6.21M). Recompute when source data changes.
+ * Hero numbers are computed live from each data release (see `headline.ts`):
+ * the year so far, with the last 12 months underneath.
  */
 export const siteContent = {
   documentTitle: "Maryland Crash Costs | Interactive Map",
@@ -28,19 +27,11 @@ export const siteContent = {
       "Marylanders experience around 300 police-reported crashes on their roadways every day. Some of the costs are obvious: deaths, damaged vehicles, emergency response, and traffic congestion. Others are less visible: higher car and health insurance premiums, increased taxes to pay for maintenance, and temporary or permanent disabilities affecting thousands of people each year. These are costs that all of us share.",
       "This map estimates the full cost of police-reported crashes, including the estimated impacts from injuries and loss of life, using [national cost estimates](https://crashstats.nhtsa.dot.gov/Api/Public/ViewPublication/813403) from NHTSA. Explore how the burden varies by county, community, and neighborhood. Filter by date and crash type, compare places in the dashboard below, and zoom in to see individual crashes.",
     ],
-    stats: [
-      {
-        label: "Comprehensive cost (2025)",
-        value: "$37.3B",
-      },
-      {
-        label: "Per Maryland resident (2025)",
-        value: "$6,017",
-      },
-      {
-        label: "Crashes reported (2025)",
-        value: "102,789",
-      },
+    /** Placeholders shown for a moment while the live numbers load. */
+    loadingStats: [
+      { label: "Crash costs this year", value: "…" },
+      { label: "People killed this year", value: "…" },
+      { label: "Crashes reported this year", value: "…" },
     ] as Array<{ label: string; value: string; note?: string }>,
   },
 };

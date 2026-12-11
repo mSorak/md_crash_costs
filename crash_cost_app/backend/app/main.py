@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import orjson
@@ -13,7 +14,14 @@ from fastapi.staticfiles import StaticFiles
 
 from . import data as data_module
 from .config import DEV_ORIGINS, FRONTEND_DIST
-from .metrics import DEFAULT_METRIC_ID, METRICS, METRICS_BY_ID, MetricDef, compute_metric_value
+from .metrics import (
+    DEFAULT_METRIC_ID,
+    METRICS,
+    METRICS_BY_ID,
+    MetricDef,
+    compute_metric_value,
+    usd_label,
+)
 
 app = FastAPI(title="Crash Cost App", default_response_class=ORJSONResponse)
 
@@ -37,6 +45,40 @@ def _parse_csv_strs(value: str | None) -> list[str]:
     if not value:
         return []
     return [v.strip() for v in value.split(",") if v.strip()]
+
+
+def _data_through(meta: dict[str, Any]) -> str | None:
+    """Last day covered by the release (falls back to the newest crash date)."""
+    return meta.get("data_through") or meta.get("max_crash_date")
+
+
+def _window_years(
+    date_from: str | None, date_to: str | None, years: list[int] | None = None
+) -> float | None:
+    """Length of the selected window in years, clipped to the data's coverage.
+
+    Per-resident metrics are divided by this so they read as annual averages.
+    """
+    meta = data_module.load_meta()
+    lo_s, hi_s = meta.get("min_crash_date"), _data_through(meta)
+    if not lo_s or not hi_s:
+        return None
+    lo, hi = date.fromisoformat(lo_s), date.fromisoformat(hi_s)
+    if date_from and date_to:
+        start = max(date.fromisoformat(date_from), lo)
+        end = min(date.fromisoformat(date_to), hi)
+        days = (end - start).days + 1
+    elif years:
+        days = 0
+        for y in set(years):
+            start = max(date(y, 1, 1), lo)
+            end = min(date(y, 12, 31), hi)
+            days += max((end - start).days + 1, 0)
+    else:
+        days = (hi - lo).days + 1
+    if days <= 0:
+        return None
+    return days / 365.25
 
 
 # Default aggregate row when a geography has no crashes under the active filters.
@@ -72,6 +114,7 @@ def _summary_features_for_level(
     metric_def: MetricDef,
     rows: list[dict[str, Any]],
     geo_props: dict[str, dict[str, float | None]],
+    window_years: float | None = None,
 ) -> list[dict[str, Any]]:
     """One feature per GeoJSON polygon, with zero-filled rows where filters match no crashes."""
     rows_by_geoid = {str(r["geoid"]): r for r in rows if r.get("geoid") is not None}
@@ -85,7 +128,7 @@ def _summary_features_for_level(
         gid = str(geoid)
         row = rows_by_geoid.get(gid, {**_ZERO_AGG, "geoid": gid})
         extras = geo_props.get(gid) or {}
-        row_merged = {**row, **extras}
+        row_merged = {**row, **extras, "window_years": window_years}
         value = compute_metric_value(metric_def, row_merged)
         features.append({"geoid": gid, "value": value, **row_merged})
     return features
@@ -110,10 +153,16 @@ def metadata() -> dict[str, Any]:
         "cost_components": meta.get("cost_components", []),
         "min_crash_date": meta.get("min_crash_date"),
         "max_crash_date": meta.get("max_crash_date"),
+        "data_through": _data_through(meta),
+        "provisional_from": meta.get("provisional_from"),
+        "retrieved_at": meta.get("retrieved_at"),
+        "release_id": meta.get("release_id"),
+        "usd_year": meta.get("usd_year", 2025),
+        "is_fixture": bool(meta.get("is_fixture", False)),
         "metrics": [
             {
                 "id": m.id,
-                "label": m.label,
+                "label": usd_label(m.label, meta.get("usd_year", 2025)),
                 "format": m.format,
                 "denominator": m.denominator,
                 "rate_per": m.rate_per,
@@ -176,7 +225,12 @@ def summary_state(
     else:
         county_props = _load_geo_props("county")
         census = _state_census_from_counties(county_props)
-        row_merged = {**row, **census, "geoid": str(row["geoid"])}
+        row_merged = {
+            **row,
+            **census,
+            "geoid": str(row["geoid"]),
+            "window_years": _window_years(date_from_s, date_to_s, year_list),
+        }
         value = compute_metric_value(metric_def, row_merged)
         features = [{"geoid": row_merged["geoid"], "value": value, **row_merged}]
 
@@ -231,7 +285,9 @@ def summary(
     )
 
     geo_props = _load_geo_props(level)
-    features = _summary_features_for_level(level, metric_def, rows, geo_props)
+    features = _summary_features_for_level(
+        level, metric_def, rows, geo_props, _window_years(date_from_s, date_to_s, year_list)
+    )
 
     return {
         "level": level,

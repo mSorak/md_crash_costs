@@ -1,5 +1,6 @@
 import { siteContent } from "../content/site";
 import { ProseText } from "./ProseText";
+import type { Headline } from "../headline";
 
 export type SiteTab = "map" | "methodology" | "about";
 
@@ -7,10 +8,13 @@ interface Props {
   activeTab: SiteTab;
   onTabChange: (tab: SiteTab) => void;
   showHero: boolean;
+  /** Live numbers from the current release; null while loading. */
+  headline: Headline | null;
 }
 
-export function SiteHeader({ activeTab, onTabChange, showHero }: Props) {
+export function SiteHeader({ activeTab, onTabChange, showHero, headline }: Props) {
   const { nav, hero } = siteContent;
+  const stats = headline?.stats ?? hero.loadingStats;
 
   const tabs: Array<{ id: SiteTab; label: string }> = [
     { id: "map", label: nav.map },
@@ -57,13 +61,14 @@ export function SiteHeader({ activeTab, onTabChange, showHero }: Props) {
               ))}
             </div>
             <aside className="hero-stats" aria-label="Maryland crash cost highlights">
-              {hero.stats.map((stat) => (
+              {stats.map((stat) => (
                 <div key={stat.label} className="hero-stat">
                   <span className="hero-stat-label">{stat.label}</span>
                   <span className="hero-stat-value">{stat.value}</span>
                   {stat.note && <span className="hero-stat-note">{stat.note}</span>}
                 </div>
               ))}
+              {headline && <p className="hero-asof">{headline.asOf}</p>}
             </aside>
           </div>
         </div>

@@ -35,7 +35,7 @@ METRICS: list[MetricDef] = [
     # Totals (crash-aggregated)
     MetricDef(
         id="comprehensive_cost_total",
-        label="Total comprehensive cost (2025 USD)",
+        label="Total comprehensive cost ({usd})",
         numerator_sql="sum_cost_total",
         format="currency",
         description="Sum of crash-level comprehensive costs.",
@@ -48,59 +48,59 @@ METRICS: list[MetricDef] = [
     ),
     MetricDef(
         id="fatalities_total",
-        label="Fatalities (person counts)",
+        label="Deaths (people killed)",
         numerator_sql="sum_fatalities_person",
         format="number",
         description="Sum of occupant and non-motorist police injury status = fatal (code 1).",
     ),
     MetricDef(
         id="injuries_total",
-        label="Injuries (person counts)",
+        label="Injuries (people injured)",
         numerator_sql="sum_injuries_person",
         format="number",
         description="Sum of occupant and non-motorist injury status codes 2–4 (excludes code 5 / MAIS0).",
     ),
     MetricDef(
         id="medical_cost_total",
-        label="Medical costs (2025 USD)",
+        label="Medical costs ({usd})",
         numerator_sql="sum_cost_medical",
         format="currency",
     ),
     MetricDef(
         id="congestion_cost_total",
-        label="Congestion costs (2025 USD)",
+        label="Congestion costs ({usd})",
         numerator_sql="sum_cost_congestion",
         format="currency",
     ),
     MetricDef(
         id="property_damage_cost_total",
-        label="Property damage costs (2025 USD)",
+        label="Property damage costs ({usd})",
         numerator_sql="sum_cost_propdamage",
         format="currency",
     ),
     MetricDef(
         id="total_economic_cost_total",
-        label="Total economic costs (2025 USD)",
+        label="Total economic costs ({usd})",
         numerator_sql="sum_cost_total_economic",
         format="currency",
     ),
     MetricDef(
         id="qalys_cost_total",
-        label="Cost of life years lost — QALYs (2025 USD)",
+        label="Cost of life years lost — QALYs ({usd})",
         numerator_sql="sum_cost_qalys",
         format="currency",
     ),
     # Per capita (crash sums / population)
     MetricDef(
         id="comprehensive_cost_per_capita",
-        label="Total comprehensive cost per capita (2025 USD)",
+        label="Comprehensive cost per resident per year ({usd})",
         numerator_sql="sum_cost_total",
         format="currency",
         denominator="population",
     ),
     MetricDef(
         id="fatalities_per_capita",
-        label="Fatalities per 10,000 population",
+        label="Deaths per 10,000 residents per year",
         numerator_sql="sum_fatalities_person",
         format="rate",
         denominator="population",
@@ -108,7 +108,7 @@ METRICS: list[MetricDef] = [
     ),
     MetricDef(
         id="injuries_per_capita",
-        label="Injuries per 10,000 population",
+        label="Injuries per 10,000 residents per year",
         numerator_sql="sum_injuries_person",
         format="rate",
         denominator="population",
@@ -116,35 +116,35 @@ METRICS: list[MetricDef] = [
     ),
     MetricDef(
         id="medical_cost_per_capita",
-        label="Medical costs per capita (2025 USD)",
+        label="Medical costs per resident per year ({usd})",
         numerator_sql="sum_cost_medical",
         format="currency",
         denominator="population",
     ),
     MetricDef(
         id="congestion_cost_per_capita",
-        label="Congestion costs per capita (2025 USD)",
+        label="Congestion costs per resident per year ({usd})",
         numerator_sql="sum_cost_congestion",
         format="currency",
         denominator="population",
     ),
     MetricDef(
         id="property_damage_cost_per_capita",
-        label="Property damage costs per capita (2025 USD)",
+        label="Property damage costs per resident per year ({usd})",
         numerator_sql="sum_cost_propdamage",
         format="currency",
         denominator="population",
     ),
     MetricDef(
         id="total_economic_cost_per_capita",
-        label="Total economic costs per capita (2025 USD)",
+        label="Economic costs per resident per year ({usd})",
         numerator_sql="sum_cost_total_economic",
         format="currency",
         denominator="population",
     ),
     MetricDef(
         id="qalys_cost_per_capita",
-        label="Cost of life years lost (QALYs) per capita (2025 USD)",
+        label="Cost of life years lost (QALYs) per resident per year ({usd})",
         numerator_sql="sum_cost_qalys",
         format="currency",
         denominator="population",
@@ -187,4 +187,15 @@ def compute_metric_value(metric: MetricDef, row: dict) -> float | None:
     value = float(num) / float(denom)
     if metric.rate_per is not None:
         value *= metric.rate_per
+    # Per-resident rates are annual averages over the selected window, so they
+    # stay comparable whatever the window length (and as new data arrives).
+    if metric.denominator == "population":
+        years = row.get("window_years")
+        if isinstance(years, (int, float)) and years > 0:
+            value /= float(years)
     return value
+
+
+def usd_label(label: str, usd_year: int | None) -> str:
+    """Fill the dollar-year placeholder in a metric label."""
+    return label.replace("{usd}", f"{usd_year} dollars" if usd_year else "USD")
