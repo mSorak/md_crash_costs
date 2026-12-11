@@ -3,7 +3,7 @@ import { siteContent } from "../content/site";
 import { ProseText } from "./ProseText";
 import type { Headline } from "../headline";
 
-export type SiteTab = "map" | "methodology" | "about";
+export type SiteTab = "map" | "trends" | "methodology" | "about";
 
 interface Props {
   activeTab: SiteTab;
@@ -20,6 +20,7 @@ export function SiteHeader({ activeTab, onTabChange, showHero, headline }: Props
 
   const tabs: Array<{ id: SiteTab; label: string }> = [
     { id: "map", label: nav.map },
+    { id: "trends", label: nav.trends },
     { id: "methodology", label: nav.methodology },
     { id: "about", label: nav.about },
   ];

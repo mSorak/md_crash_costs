@@ -81,3 +81,32 @@ export async function fetchCrashes(
   })}`;
   return getJSON<CrashesResponse>(path);
 }
+
+export type TrendKind = "month" | "hour_weekday" | "factor" | "factor_month";
+
+export interface TimeseriesResponse<R> {
+  by: TrendKind;
+  level: GeoLevel;
+  geoid: string | null;
+  population: number | null;
+  window_years: number | null;
+  rows: R;
+}
+
+export async function fetchTimeseries<R>(
+  by: TrendKind,
+  geo: { level: GeoLevel; geoid: string },
+  filters: FilterArgs,
+): Promise<TimeseriesResponse<R>> {
+  const path = `/api/timeseries${qs({
+    by,
+    level: geo.level,
+    geoid: geo.level === "state" ? undefined : geo.geoid,
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    crash_types: filters.crashTypes?.join(","),
+    nonmotorist: filters.nonmotoristInvolved ? true : undefined,
+    factors: filters.factors?.join(","),
+  })}`;
+  return getJSON<TimeseriesResponse<R>>(path);
+}

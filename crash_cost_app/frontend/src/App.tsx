@@ -8,6 +8,7 @@ import {
 } from "./buildSearchIndex";
 import { GeoSearchBar } from "./components/GeoSearchBar";
 import { PlaceCard } from "./components/PlaceCard";
+import { TrendsPage } from "./components/TrendsPage";
 import { ComparisonDashboard } from "./components/ComparisonDashboard";
 import { CrashDetailCard } from "./components/CrashDetailCard";
 import { FilterBar } from "./components/FilterBar";
@@ -60,6 +61,10 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 const MAX_SELECTIONS = 10;
+function periodPhraseCap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 const DEBUG = new URLSearchParams(window.location.search).get("debug") === "1";
 // Read before the first URL write replaces it.
 const INITIAL_FOCUS = new URLSearchParams(window.location.search).get("focus");
@@ -109,6 +114,7 @@ export function App() {
   useEffect(() => {
     const tabTitles: Record<SiteTab, string> = {
       map: siteContent.documentTitle,
+      trends: `Trends | ${siteContent.documentTitle.split(" | ")[0]}`,
       methodology: `Methodology & Sources | ${siteContent.documentTitle.split(" | ")[0]}`,
       about: `About | ${siteContent.documentTitle.split(" | ")[0]}`,
     };
@@ -129,6 +135,11 @@ export function App() {
   );
   const filterArgs = useMemo(() => buildFilterArgs(effectiveFilters), [effectiveFilters]);
   const filterKey = filterArgsKey(filterArgs);
+  const allTimeFilterArgs = useMemo(
+    () => ({ ...filterArgs, dateFrom: undefined, dateTo: undefined }),
+    [filterArgs],
+  );
+  const [trendsKey, setTrendsKey] = useState<string | null>(null);
   const dateRangeInvalid = isDateRangeInvalid(effectiveFilters);
 
   const resolveGeoName = useCallback(
@@ -441,6 +452,11 @@ export function App() {
                 }
                 onAddToComparison={() => addSelection(cardGeo, false)}
                 onShowComparison={scrollToDashboard}
+                onShowTrends={() => {
+                  addSelection(cardGeo, false);
+                  setTrendsKey(cardGeo.key);
+                  setActiveTab("trends");
+                }}
                 onClose={() => setCardGeo(null)}
               />
             )}
@@ -492,6 +508,18 @@ export function App() {
             />
           )}
         </>
+      )}
+
+      {activeTab === "trends" && metadata && (
+        <TrendsPage
+          key={trendsKey ?? "default"}
+          metadata={metadata}
+          selections={selections}
+          periodFilters={filterArgs}
+          allTimeFilters={allTimeFilterArgs}
+          periodLabel={periodPhraseCap(periodPhrase(filters.period, metadata, effectiveFilters))}
+          initialKey={trendsKey}
+        />
       )}
 
       {activeTab === "methodology" && (
