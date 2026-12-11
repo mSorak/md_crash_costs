@@ -13,19 +13,44 @@ const TYPE_LABELS: Record<string, string> = {
   property_damage: "Property damage",
 };
 
+const dateFmt = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function hourLabel(h: number): string {
+  if (h === 0) return "midnight";
+  if (h === 12) return "noon";
+  return h < 12 ? `${h} AM` : `${h - 12} PM`;
+}
+
+/** "Sat, Mar 14, 2026, 11 PM" */
 function crashDateTimeLabel(p: CrashPoint): string {
-  const raw = p.crash_date;
-  let datePart: string;
-  if (raw && String(raw).trim()) {
-    const s = String(raw).trim();
-    datePart = s.includes("T") ? s.split("T")[0]! : s.split(" ")[0]!;
-  } else {
-    datePart = `${p.crash_year}-${String(p.crash_month).padStart(2, "0")}`;
-  }
-  if (p.crash_hour != null && p.crash_hour >= 0) {
-    return `${datePart}, ${String(p.crash_hour).padStart(2, "0")}:00`;
-  }
+  const raw = p.crash_date ? String(p.crash_date).trim() : "";
+  const iso = raw ? raw.slice(0, 10) : "";
+  const datePart = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? dateFmt.format(new Date(`${iso}T00:00:00Z`))
+    : `${p.crash_year}-${String(p.crash_month).padStart(2, "0")}`;
+  if (p.crash_hour != null && p.crash_hour >= 0) return `${datePart}, ${hourLabel(p.crash_hour)}`;
   return datePart;
+}
+
+const FLAG_LABELS: Array<[keyof CrashPoint, string]> = [
+  ["impaired", "Impaired driving"],
+  ["speeding_related", "Speeding-related"],
+  ["hit_and_run", "Hit and run"],
+  ["unrestrained", "Unbelted occupant"],
+  ["motorcycle", "Motorcycle"],
+  ["large_vehicle", "Large vehicle"],
+  ["work_zone", "Work zone"],
+];
+
+function joinPresent(parts: Array<string | null | undefined>, sep = " · "): string | null {
+  const kept = parts.filter((x): x is string => Boolean(x && String(x).trim()));
+  return kept.length ? kept.join(sep) : null;
 }
 
 function crashMetricValue(p: CrashPoint, metric: MetricDef | undefined): number | null {
@@ -64,6 +89,20 @@ export function CrashDetailCard({ crash, metric, onClose }: Props) {
       ? (crash.cost_congestion ?? 0) + (crash.cost_propdamage ?? 0)
       : null;
 
+  const where = joinPresent([
+    crash.road_name && crash.cross_street
+      ? `${crash.road_name} at ${crash.cross_street}`
+      : crash.road_name,
+    joinPresent([crash.place_name, crash.county_name], ", "),
+  ]);
+  const conditions = joinPresent([
+    crash.collision_type,
+    crash.light,
+    crash.surface ? `${crash.surface} road` : null,
+    crash.speed_limit_mph ? `${Math.round(crash.speed_limit_mph)} mph limit` : null,
+  ]);
+  const flags = FLAG_LABELS.filter(([k]) => crash[k] === true).map(([, label]) => label);
+
   return (
     <aside className="crash-detail-card" aria-label="Crash detail">
       <div className="crash-detail-header">
@@ -81,6 +120,24 @@ export function CrashDetailCard({ crash, metric, onClose }: Props) {
           <dt>Type</dt>
           <dd>{TYPE_LABELS[crash.crash_type] ?? crash.crash_type}</dd>
         </div>
+        {where && (
+          <div className="crash-detail-wide">
+            <dt>Where</dt>
+            <dd>{where}</dd>
+          </div>
+        )}
+        {conditions && (
+          <div className="crash-detail-wide">
+            <dt>Conditions</dt>
+            <dd>{conditions}</dd>
+          </div>
+        )}
+        {flags.length > 0 && (
+          <div className="crash-detail-wide">
+            <dt>Recorded factors</dt>
+            <dd>{flags.join(" · ")}</dd>
+          </div>
+        )}
         <div className="crash-detail-wide">
           <dt>Involvement</dt>
           <dd>
@@ -94,7 +151,7 @@ export function CrashDetailCard({ crash, metric, onClose }: Props) {
             {formatNumber(crash.n_fatalities_person)} | {formatNumber(crash.n_injuries_person)}
           </dd>
         </div>
-        {metric && (
+        {metric && !metric.denominator && (
           <div>
             <dt>{metric.label}</dt>
             <dd>{formatMetric(crashMetricValue(crash, metric), metric)}</dd>

@@ -55,6 +55,7 @@ const DEFAULT_FILTERS: Filters = {
   dateTo: "",
   crashTypes: [],
   nonmotoristInvolved: false,
+  factors: [],
   metric: "comprehensive_cost_per_capita",
 };
 
@@ -154,9 +155,12 @@ export function App() {
         const meta = await fetchMetadata();
         if (cancelled) return;
         setMetadata(meta);
+        const known = new Set((meta.factors ?? []).map((x) => x.id));
         setFilters((f) => ({
           ...f,
           metric: meta.metrics.some((m) => m.id === f.metric) ? f.metric : meta.default_metric,
+          // Drop factors a release doesn't carry (e.g. from an old link).
+          factors: f.factors.filter((id) => known.has(id)),
         }));
         const levels: Level[] = meta.levels;
         const geos = await Promise.all(levels.map((l) => fetchGeo(l).then((g) => [l, g] as const)));
@@ -430,7 +434,11 @@ export function App() {
                 metrics={metadata.metrics}
                 periodPhrase={periodPhrase(filters.period, metadata, effectiveFilters)}
                 inComparison={selectedKeys.has(cardGeo.key)}
-                filtered={filters.crashTypes.length > 0 || filters.nonmotoristInvolved}
+                filtered={
+                  filters.crashTypes.length > 0 ||
+                  filters.nonmotoristInvolved ||
+                  filters.factors.length > 0
+                }
                 onAddToComparison={() => addSelection(cardGeo, false)}
                 onShowComparison={scrollToDashboard}
                 onClose={() => setCardGeo(null)}

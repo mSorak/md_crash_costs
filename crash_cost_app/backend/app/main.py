@@ -170,6 +170,9 @@ def metadata() -> dict[str, Any]:
             }
             for m in METRICS
         ],
+        "factors": [
+            {"id": f["id"], "label": f["label"]} for f in data_module.available_factors()
+        ],
         "default_metric": DEFAULT_METRIC_ID,
         "levels": ["county", "place", "tract"],
     }
@@ -199,6 +202,7 @@ def summary_state(
     date_from: str | None = Query(None, description="ISO date YYYY-MM-DD; use with date_to"),
     date_to: str | None = Query(None, description="ISO date YYYY-MM-DD"),
     nonmotorist: bool = Query(False, description="If true, only crashes with a non-motorist involved"),
+    factors: str | None = Query(None, description="Comma-separated factor ids; all must apply"),
 ) -> dict[str, Any]:
     metric_def = METRICS_BY_ID.get(metric)
     if metric_def is None:
@@ -219,6 +223,7 @@ def summary_state(
         date_from=date_from_s,
         date_to=date_to_s,
         nonmotorist_only=nonmotorist,
+        factors=_parse_csv_strs(factors),
     )
     if row is None:
         features: list[dict[str, Any]] = []
@@ -244,6 +249,7 @@ def summary_state(
             "date_from": date_from_s,
             "date_to": date_to_s,
             "nonmotorist": nonmotorist,
+            "factors": _parse_csv_strs(factors),
         },
         "features": features,
     }
@@ -259,6 +265,7 @@ def summary(
     date_from: str | None = Query(None, description="ISO date YYYY-MM-DD; use with date_to"),
     date_to: str | None = Query(None, description="ISO date YYYY-MM-DD"),
     nonmotorist: bool = Query(False, description="If true, only crashes with a non-motorist involved"),
+    factors: str | None = Query(None, description="Comma-separated factor ids; all must apply"),
 ) -> dict[str, Any]:
     if level not in ("county", "place", "tract"):
         raise HTTPException(404, f"unknown level: {level}")
@@ -282,6 +289,7 @@ def summary(
         date_from=date_from_s,
         date_to=date_to_s,
         nonmotorist_only=nonmotorist,
+        factors=_parse_csv_strs(factors),
     )
 
     geo_props = _load_geo_props(level)
@@ -299,6 +307,7 @@ def summary(
             "date_from": date_from_s,
             "date_to": date_to_s,
             "nonmotorist": nonmotorist,
+            "factors": _parse_csv_strs(factors),
         },
         "features": features,
     }
@@ -317,6 +326,7 @@ def crashes(
     date_to: str | None = Query(None),
     nonmotorist: bool = Query(False),
     limit: int = Query(50_000, ge=1, le=250_000),
+    factors: str | None = Query(None),
 ) -> dict[str, Any]:
     date_from_s = date_from.strip() if date_from else None
     date_to_s = date_to.strip() if date_to else None
@@ -334,8 +344,68 @@ def crashes(
         date_to=date_to_s,
         nonmotorist_only=nonmotorist,
         limit=limit,
+        factors=_parse_csv_strs(factors),
     )
     return {"count": len(points), "limit": limit, "points": points}
+
+
+TREND_KINDS = ("month", "hour_weekday", "factor", "factor_month")
+
+
+@app.get("/api/timeseries")
+def timeseries(
+    by: str = Query("month", description="month | hour_weekday | factor | factor_month"),
+    level: str = Query("state"),
+    geoid: str | None = Query(None),
+    crash_types: str | None = Query(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    nonmotorist: bool = Query(False),
+    factors: str | None = Query(None),
+) -> dict[str, Any]:
+    """Aggregates for the Trends tab, for one geography and the active filters."""
+    if by not in TREND_KINDS:
+        raise HTTPException(400, f"by must be one of {', '.join(TREND_KINDS)}")
+    if level not in ("state", "county", "place", "tract"):
+        raise HTTPException(404, f"unknown level: {level}")
+    if level != "state" and not geoid:
+        raise HTTPException(400, "geoid is required unless level=state")
+    date_from_s = date_from.strip() if date_from else None
+    date_to_s = date_to.strip() if date_to else None
+    if (date_from_s or date_to_s) and not (date_from_s and date_to_s):
+        raise HTTPException(400, "date_from and date_to must both be set, or both omitted")
+
+    kw = dict(
+        level=level,
+        geoid=geoid,
+        crash_types=_parse_csv_strs(crash_types),
+        date_from=date_from_s,
+        date_to=date_to_s,
+        nonmotorist_only=nonmotorist,
+        factors=_parse_csv_strs(factors),
+    )
+    if by == "month":
+        rows: Any = data_module.trend_by_month(**kw)
+    elif by == "hour_weekday":
+        rows = data_module.trend_by_hour_weekday(**kw)
+    elif by == "factor":
+        rows = data_module.trend_by_factor(**kw)
+    else:
+        rows = data_module.trend_by_factor_month(**kw)
+
+    if level == "state":
+        population = _state_census_from_counties(_load_geo_props("county"))["population"]
+    else:
+        population = (_load_geo_props(level).get(str(geoid)) or {}).get("population")
+
+    return {
+        "by": by,
+        "level": level,
+        "geoid": geoid,
+        "population": population,
+        "window_years": _window_years(date_from_s, date_to_s),
+        "rows": rows,
+    }
 
 
 def _state_census_from_counties(

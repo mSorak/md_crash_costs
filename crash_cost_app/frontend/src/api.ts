@@ -49,6 +49,7 @@ export async function fetchSummary(
           date_to: filters.dateTo,
           crash_types: filters.crashTypes?.join(","),
           nonmotorist: filters.nonmotoristInvolved ? true : undefined,
+          factors: filters.factors?.join(","),
         })}`
       : `/api/summary/${level}${qs({
           metric,
@@ -56,6 +57,7 @@ export async function fetchSummary(
           date_to: filters.dateTo,
           crash_types: filters.crashTypes?.join(","),
           nonmotorist: filters.nonmotoristInvolved ? true : undefined,
+          factors: filters.factors?.join(","),
         })}`;
   return getJSON<SummaryResponse>(path);
 }
@@ -74,6 +76,7 @@ export async function fetchCrashes(
     date_to: filters.dateTo,
     crash_types: filters.crashTypes?.join(","),
     nonmotorist: filters.nonmotoristInvolved ? true : undefined,
+    factors: filters.factors?.join(","),
     limit,
   })}`;
   return getJSON<CrashesResponse>(path);
