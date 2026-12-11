@@ -105,7 +105,7 @@ export function GeoSearchBar({
                     {entry.name}
                     {entry.detail && <span className="geo-search-detail">{entry.detail}</span>}
                   </span>
-                  <span className="geo-search-level">{searchLevelLabel(entry.level)}</span>
+                  <span className="geo-search-level">{searchLevelLabel(entry.level, entry.geoid)}</span>
                   {already && <span className="geo-search-added">Added</span>}
                 </button>
               </li>

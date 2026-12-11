@@ -1,6 +1,6 @@
 import type { GeoLevel, Level } from "./types";
 import { formatGeoName } from "./format";
-import { makeSelection } from "./geoSelection";
+import { isNeighborhood, makeSelection } from "./geoSelection";
 
 export interface SearchEntry {
   key: string;
@@ -43,6 +43,7 @@ export function buildSearchIndex(
         name?: string;
         NAMELSAD?: string;
         COUNTYFP?: string;
+        county_geoid?: string;
       };
       const geoid = props?.GEOID;
       if (!geoid) continue;
@@ -52,6 +53,8 @@ export function buildSearchIndex(
       if (level === "tract") {
         const countyGeoid = String(geoid).slice(0, 5);
         detail = countyNames.get(countyGeoid);
+      } else if (isNeighborhood(level, String(geoid))) {
+        detail = countyNames.get(String(props.county_geoid ?? "24510")) ?? "Baltimore City";
       }
       entries.push({
         key: sel.key,
@@ -59,7 +62,7 @@ export function buildSearchIndex(
         geoid: sel.geoid,
         name: sel.name,
         detail,
-        searchText: `${name} ${detail ?? ""}`.toLowerCase(),
+        searchText: `${name} ${detail ?? ""}${isNeighborhood(level, String(geoid)) ? " neighborhood" : ""}`.toLowerCase(),
       });
     }
   }
@@ -85,14 +88,15 @@ export function searchGeographies(query: string, index: SearchEntry[], limit = 1
   return [...starts, ...rest].slice(0, limit);
 }
 
-export function searchLevelLabel(level: GeoLevel): string {
+export function searchLevelLabel(level: GeoLevel, geoid = ""): string {
+  if (isNeighborhood(level, geoid)) return "Baltimore neighborhood";
   switch (level) {
     case "county":
       return "County";
     case "place":
       return "City or town";
     case "tract":
-      return "Neighborhood (census tract)";
+      return "Census tract";
     default:
       return "State";
   }
