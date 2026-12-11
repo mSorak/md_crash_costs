@@ -1,0 +1,30 @@
+# Checks every PR and push: backend tests against the synthetic fixture, frontend type check and build.
+# Uses no secrets and no real data (this repo is public).
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main, refresh]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: crash_cost_app}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r backend/requirements-prod.txt pytest
+      - run: python backend/tests/fixture/make_fixture.py --out data_cache --per-day 20
+      - run: python -m pytest -q
+        working-directory: crash_cost_app/backend
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: crash_cost_app/frontend}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, cache: npm, cache-dependency-path: crash_cost_app/frontend/package-lock.json}
+      - run: npm ci
+      - run: npm run build

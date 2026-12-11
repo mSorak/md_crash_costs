@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import base64
+import hmac
+import os
 from datetime import date
 from typing import Any
 
 import orjson
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import ORJSONResponse
+from fastapi.responses import ORJSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import data as data_module
@@ -24,6 +27,29 @@ from .metrics import (
 )
 
 app = FastAPI(title="Crash Cost App", default_response_class=ORJSONResponse)
+
+# Staging: password prompt and no indexing, switched on by the STAGING_PASSWORD env var (a Fly secret on the
+# staging app only). Production never sets it. /api/health stays open for Fly's health checks.
+_STAGING_PASSWORD = os.environ.get("STAGING_PASSWORD")
+if _STAGING_PASSWORD:
+    @app.middleware("http")
+    async def _staging_gate(request: Request, call_next):
+        if request.url.path != "/api/health":
+            ok = False
+            auth = request.headers.get("authorization", "")
+            if auth.lower().startswith("basic "):
+                try:
+                    _user, _, pw = base64.b64decode(auth[6:]).decode().partition(":")
+                    ok = hmac.compare_digest(pw, _STAGING_PASSWORD)
+                except (ValueError, UnicodeDecodeError):
+                    ok = False
+            if not ok:
+                return PlainTextResponse("Staging site: password required.", status_code=401,
+                                         headers={"WWW-Authenticate": 'Basic realm="crash-cost-md staging"',
+                                                  "X-Robots-Tag": "noindex, nofollow"})
+        response = await call_next(request)
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return response
 
 app.add_middleware(
     CORSMiddleware,
@@ -140,7 +166,9 @@ def health() -> dict[str, Any]:
         meta = data_module.load_meta()
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
-    return {"ok": True, "n_crashes": meta.get("n_crashes"), "years": meta.get("years")}
+    return {"ok": True, "n_crashes": meta.get("n_crashes"), "years": meta.get("years"),
+            "release_id": meta.get("release_id"), "data_through": meta.get("data_through"),
+            "is_fixture": bool(meta.get("is_fixture", False))}
 
 
 @app.get("/api/metadata")

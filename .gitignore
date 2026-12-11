@@ -3,6 +3,7 @@
 !/.gitignore
 !/README.md
 !/crash_cost_app/
+!/.github/
 
 # Still ignore generated/large artifacts inside crash_cost_app
 crash_cost_app/data_cache/*
