@@ -7,9 +7,11 @@ import type { Layer, PickingInfo } from "@deck.gl/core";
 import type { CrashPoint, Level, MetricDef, SummaryFeature } from "../types";
 import { isNeighborhood, selectionKey } from "../geoSelection";
 import { focusMaskPolygons, type Polygon } from "../focusMask";
-import { CRASH_COST_FULL_SIZE, CRASH_TYPE_COLORS, MARYLAND_INITIAL_VIEW, ZOOM, levelForZoom } from "../config";
+import { CRASH_COST_FULL_SIZE, MARYLAND_INITIAL_VIEW, ZOOM, levelForZoom } from "../config";
+import { CRASH_HEX, CRASH_RGB, NONMOTORIST_RING_RGB, crashRank } from "../crashStyle";
+import { crashOutcome, crashRoad, crashWhen, involvesNonmotorist } from "../crashText";
 import { buildQuantileScale, colorFor, type Scale } from "../colorScale";
-import { formatGeoName, formatMetric } from "../format";
+import { formatCompactCurrency, formatGeoName, formatMetric } from "../format";
 import { computeMetricValue } from "../metrics";
 import { normalizeGeoid } from "../summaryCache";
 
@@ -228,12 +230,12 @@ export function MapView({
 
   // Fatal crashes drawn last, on top.
   const crashesByRank = useMemo(() => {
-    const rank = (t: string) => (t === "fatal" ? 2 : t === "injury" ? 1 : 0);
-    return [...crashes].sort((a, b) => rank(a.crash_type) - rank(b.crash_type));
+    return [...crashes].sort((a, b) => crashRank(a.crash_type) - crashRank(b.crash_type));
   }, [crashes]);
 
   const layers = useMemo(() => {
     const result: Layer[] = [];
+    const showingCrashes = zoom >= ZOOM.crashesMin && crashes.length > 0;
 
     const zoomVisibility: Record<Level, [number, number]> = {
       county: [ZOOM.countyMin, ZOOM.countyMax],
@@ -268,7 +270,8 @@ export function MapView({
             const row = geoid ? summary?.get(geoid) : undefined;
             const value =
               row && metricDef ? computeMetricValue(metricDef, row) : (row?.value ?? null);
-            return colorFor(value, levelScale, 180);
+            // Paler once crashes show, so the dots carry the picture.
+            return colorFor(value, levelScale, showingCrashes ? 70 : 180);
           },
           getLineColor: (feature) => {
             const geoid = normalizeGeoid(
@@ -293,7 +296,7 @@ export function MapView({
           },
           lineWidthUnits: "pixels",
           updateTriggers: {
-            getFillColor: [summary, levelScale, metricDef?.id],
+            getFillColor: [summary, levelScale, metricDef?.id, showingCrashes],
             getLineColor: [selectedKeys, selectionColors, highlightKey],
             getLineWidth: [selectedKeys, highlightKey],
           },
@@ -322,7 +325,14 @@ export function MapView({
           stroked: true,
           filled: true,
           radiusUnits: "pixels",
-          lineWidthMinPixels: dense && n > 1500 ? 0 : zoom < 13 ? 0.5 : 1,
+          lineWidthUnits: "pixels",
+          // Thin white edge; a dark blue ring when a pedestrian or cyclist was involved.
+          getLineWidth: (d) =>
+            involvesNonmotorist(d) ? (dense && n > 1500 ? 1.2 : zoom < 13 ? 1.6 : 2.2) : dense && n > 1500 ? 0 : zoom < 13 ? 0.6 : 1,
+          getLineColor: (d) =>
+            involvesNonmotorist(d)
+              ? [NONMOTORIST_RING_RGB[0], NONMOTORIST_RING_RGB[1], NONMOTORIST_RING_RGB[2], 255]
+              : [255, 255, 255, 220],
           getPosition: (d) => [d.lon, d.lat],
           getRadius: (d) => {
             const c = Math.min(d.cost_total ?? 0, CRASH_COST_FULL_SIZE);
@@ -331,14 +341,14 @@ export function MapView({
             return zoomFactor * f * (3 + 11 * Math.sqrt(c / CRASH_COST_FULL_SIZE));
           },
           getFillColor: (d) => {
-            const rgb = CRASH_TYPE_COLORS[d.crash_type] ?? [110, 110, 110];
-            if (d.crash_type === "fatal") return [rgb[0], rgb[1], rgb[2], 240];
-            return [rgb[0], rgb[1], rgb[2], d.crash_type === "property_damage" ? 190 : injuryAlpha];
+            const rgb = CRASH_RGB[d.crash_type] ?? [110, 110, 110];
+            if (d.crash_type === "fatal") return [rgb[0], rgb[1], rgb[2], 245];
+            return [rgb[0], rgb[1], rgb[2], d.crash_type === "property_damage" ? 200 : injuryAlpha];
           },
-          getLineColor: [25, 25, 25, 230],
           updateTriggers: {
             getRadius: [zoomFactor, density],
             getFillColor: [injuryAlpha],
+            getLineWidth: [dense, n > 1500, zoom < 13],
           },
           onHover: (info) => handleHoverCrash(info),
           onClick: (info) => {
@@ -513,7 +523,7 @@ export function MapView({
       return;
     }
     const p = info.object as CrashPoint;
-    popup.setLngLat([p.lon, p.lat]).setHTML(renderCrashPopup(p, metricDef)).addTo(map);
+    popup.setLngLat([p.lon, p.lat]).setHTML(renderCrashPopup(p)).addTo(map);
   }
 
   return <div ref={containerRef} className="map-container" />;
@@ -553,47 +563,20 @@ function renderGeoPopup({
   `;
 }
 
-function renderCrashPopup(p: CrashPoint, metric: MetricDef | undefined): string {
-  const metricLabel = metric?.label ?? "Primary metric";
-  const metricValue = formatMetric(crashMetricValue(p, metric), metric);
-  const locationLabel = `Crash ${p.report_number}`;
-
+/** Hover card for one crash: what happened, when, where and what it cost. Same for every metric. */
+function renderCrashPopup(p: CrashPoint): string {
+  const label = p.crash_type === "property_damage" ? "Property-damage crash" : `${p.crash_type === "fatal" ? "Fatal" : "Injury"} crash`;
+  const road = crashRoad(p);
+  const outcome = crashOutcome(p);
+  const nm = involvesNonmotorist(p) ? " · pedestrian or cyclist" : "";
   return `
-    <h3>${escapeHtml(locationLabel)}</h3>
-    <div class="popup-level">Crash</div>
-    <div class="popup-metric">
-      <div class="popup-metric-label">${escapeHtml(metricLabel)}</div>
-      <div class="popup-metric-value">${metricValue}</div>
-    </div>
-    <div class="popup-more-hint">Click for crash details</div>
+    <div class="crash-pop-kicker"><span class="crash-dot" style="background:${CRASH_HEX[p.crash_type] ?? "#999"}"></span>${escapeHtml(label)}</div>
+    <div class="crash-pop-when">${escapeHtml(crashWhen(p))}</div>
+    ${road ? `<div class="crash-pop-where">${escapeHtml(road)}</div>` : ""}
+    <div class="crash-pop-outcome">${escapeHtml(outcome + nm)}</div>
+    <div class="crash-pop-cost"><strong>${formatCompactCurrency(p.cost_total)}</strong> estimated cost</div>
+    <div class="popup-more-hint">Click for details</div>
   `;
-}
-
-function crashMetricValue(p: CrashPoint, metric: MetricDef | undefined): number | null {
-  if (!metric || metric.denominator) return null;
-
-  switch (metric.id) {
-    case "comprehensive_cost_total":
-      return p.cost_total;
-    case "crashes_total":
-      return 1;
-    case "fatalities_total":
-      return p.n_fatalities_person;
-    case "injuries_total":
-      return p.n_injuries_person;
-    case "medical_cost_total":
-      return p.cost_medical;
-    case "congestion_cost_total":
-      return p.cost_congestion;
-    case "property_damage_cost_total":
-      return p.cost_propdamage;
-    case "total_economic_cost_total":
-      return p.cost_total_economic;
-    case "qalys_cost_total":
-      return p.cost_qalys;
-    default:
-      return null;
-  }
 }
 
 function popupMoreHint(locationName: string): string {

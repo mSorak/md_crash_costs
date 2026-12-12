@@ -1,5 +1,6 @@
 import type { FilterArgs } from "./filterArgs";
 import type {
+  CrashDetail,
   CrashesResponse,
   GeoLevel,
   Level,
@@ -109,4 +110,9 @@ export async function fetchTimeseries<R>(
     factors: filters.factors?.join(","),
   })}`;
   return getJSON<TimeseriesResponse<R>>(path);
+}
+
+/** One crash with its cost breakdown, for the detail card. */
+export async function fetchCrash(reportNumber: string): Promise<CrashDetail> {
+  return getJSON<CrashDetail>(`/api/crash/${encodeURIComponent(reportNumber)}`);
 }

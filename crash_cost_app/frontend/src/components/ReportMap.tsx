@@ -3,6 +3,7 @@ import maplibregl from "maplibre-gl";
 
 import { BASEMAPS } from "../config";
 import { featureBounds } from "../buildSearchIndex";
+import { CRASH_HEX, DOT_EDGE_HEX, NONMOTORIST_RING_HEX } from "../crashStyle";
 import type { GeoLevel } from "../types";
 
 /** [lon, lat, severity_code, involved a pedestrian or cyclist] */
@@ -21,10 +22,10 @@ const BLANK_STYLE: maplibregl.StyleSpecification = {
  * areas read as darker rather than as one blob. Fatal dots stay larger than injury dots at every size.
  */
 function dotStyle(n: number) {
-  if (n <= 300) return { fatal: 5.5, injury: 3.8, injuryOpacity: 0.9, stroke: 0.8, nmStroke: 1.8 };
-  if (n <= 2000) return { fatal: 4, injury: 2.4, injuryOpacity: 0.8, stroke: 0.4, nmStroke: 1.2 };
-  if (n <= 8000) return { fatal: 3, injury: 1.5, injuryOpacity: 0.6, stroke: 0, nmStroke: 0.8 };
-  return { fatal: 2.4, injury: 0.9, injuryOpacity: 0.45, stroke: 0, nmStroke: 0.5 };
+  if (n <= 300) return { fatal: 5.5, injury: 3.8, injuryOpacity: 0.95, stroke: 0.8, nmStroke: 1.8 };
+  if (n <= 2000) return { fatal: 4, injury: 2.4, injuryOpacity: 0.85, stroke: 0.4, nmStroke: 1.2 };
+  if (n <= 8000) return { fatal: 3, injury: 1.5, injuryOpacity: 0.7, stroke: 0, nmStroke: 0.8 };
+  return { fatal: 2.4, injury: 0.9, injuryOpacity: 0.55, stroke: 0, nmStroke: 0.5 };
 }
 
 /** Basemap style, or a plain background if the tile host can't be reached in time. */
@@ -115,9 +116,9 @@ export function ReportMap({
           layout: { "circle-sort-key": ["-", 3, ["get", "s"]] },
           paint: {
             "circle-radius": ["case", ["==", ["get", "s"], 1], st.fatal, st.injury],
-            "circle-color": ["case", ["==", ["get", "s"], 1], "#b91c1c", "#f97316"],
+            "circle-color": ["case", ["==", ["get", "s"], 1], CRASH_HEX.fatal, CRASH_HEX.injury],
             "circle-opacity": ["case", ["==", ["get", "s"], 1], 0.95, st.injuryOpacity],
-            "circle-stroke-color": ["case", ["==", ["get", "nm"], 1], "#1e3a8a", "#ffffff"],
+            "circle-stroke-color": ["case", ["==", ["get", "nm"], 1], NONMOTORIST_RING_HEX, DOT_EDGE_HEX],
             "circle-stroke-width": ["case", ["==", ["get", "nm"], 1], st.nmStroke, st.stroke],
             "circle-stroke-opacity": ["case", ["==", ["get", "nm"], 1], 1, 0.8],
           },

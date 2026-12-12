@@ -496,7 +496,17 @@ export function App() {
               />
             </div>
 
-            {cardGeo && metadata && (
+            {selectedCrash && (
+              <CrashDetailCard
+                crash={selectedCrash}
+                usdYear={metadata?.usd_year}
+                backTo={cardGeo?.name ?? null}
+                onBack={() => setSelectedCrash(null)}
+                onClose={() => setSelectedCrash(null)}
+              />
+            )}
+
+            {cardGeo && metadata && !selectedCrash && (
               <PlaceCard
                 geo={cardGeo}
                 summary={lookupSummary(summaryCache, cardGeo.level, cardGeo.geoid)}
@@ -567,16 +577,6 @@ export function App() {
 
             {error && <div className="error-banner">{error}</div>}
           </section>
-
-          {selectedCrash && (
-            <div className="crash-detail-wrap">
-              <CrashDetailCard
-                crash={selectedCrash}
-                metric={metricDef}
-                onClose={() => setSelectedCrash(null)}
-              />
-            </div>
-          )}
 
           {metadata && (
             <ComparisonDashboard
