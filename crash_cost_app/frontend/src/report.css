@@ -478,11 +478,3 @@
   display: flex;
   flex-direction: column;
 }
-
-.report-factor.is-nm .report-factor-fill {
-  background: #1e3a8a;
-}
-.report-factor.is-nm .report-factor-label {
-  color: #1e3a8a;
-  font-weight: 600;
-}
