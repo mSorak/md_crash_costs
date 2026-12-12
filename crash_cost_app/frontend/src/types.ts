@@ -82,6 +82,15 @@ export interface SummaryResponse {
   features: SummaryFeature[];
 }
 
+export interface CrashDetail extends CrashPoint {
+  cost_breakdown: {
+    groups: Array<{ key: string; label: string; usd: number }>;
+    economic: number | null;
+    quality_of_life: number | null;
+    total: number | null;
+  };
+}
+
 export interface CrashPoint {
   report_number: string;
   lat: number;

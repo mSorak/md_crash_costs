@@ -366,6 +366,47 @@ def fetch_crashes_in_bbox(
     return [dict(zip(cols, row)) for row in rows]
 
 
+_COST_GROUPS = [
+    # (key, label, columns) in the order the printed report's cost table uses.
+    ("medical", "Medical care and EMS", ("cost_medical", "cost_ems")),
+    ("productivity", "Lost work and productivity", ("cost_marketprod", "cost_householdprod")),
+    ("property", "Property damage", ("cost_propdamage",)),
+    ("congestion", "Traffic delay", ("cost_congestion",)),
+    ("admin_legal", "Insurance, legal, workplace", ("cost_insuranceadmin", "cost_legalcosts", "cost_workplacecosts")),
+]
+
+
+def fetch_crash(report_number: str) -> dict[str, Any] | None:
+    """Everything about one crash, with its cost split the way the report splits a place's."""
+    present = column_names()
+    cols, rows = run_query(
+        "SELECT * EXCLUDE (crash_date), CAST(crash_date AS VARCHAR) AS crash_date "
+        "FROM crashes WHERE report_number = ? LIMIT 1",
+        [report_number],
+    )
+    if not rows:
+        return None
+    row = dict(zip(cols, rows[0]))
+
+    def num(c: str) -> float | None:
+        v = row.get(c) if c in present else None
+        return float(v) if v is not None else None
+
+    groups = []
+    for key, label, parts in _COST_GROUPS:
+        vals = [num(c) for c in parts]
+        if all(v is None for v in vals):
+            continue
+        groups.append({"key": key, "label": label, "usd": sum(v or 0.0 for v in vals)})
+    row["cost_breakdown"] = {
+        "groups": groups,
+        "economic": num("cost_total_economic"),
+        "quality_of_life": num("cost_qalys"),
+        "total": num("cost_total"),
+    }
+    return row
+
+
 # ── Trends ────────────────────────────────────────────────────────────
 
 _TREND_MEASURES = """

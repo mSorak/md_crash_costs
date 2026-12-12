@@ -428,6 +428,15 @@ def crashes(
     return {"count": len(points), "limit": limit, "points": points}
 
 
+@app.get("/api/crash/{report_number}")
+def crash(report_number: str) -> dict[str, Any]:
+    """One crash for the detail card, with its cost broken down."""
+    row = data_module.fetch_crash(report_number)
+    if row is None:
+        raise HTTPException(404, f"no crash {report_number}")
+    return row
+
+
 TREND_KINDS = ("month", "hour_weekday", "factor", "factor_month")
 
 

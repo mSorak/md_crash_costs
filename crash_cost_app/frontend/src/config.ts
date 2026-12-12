@@ -45,11 +45,6 @@ export const DEFAULT_BASEMAP = BASEMAPS[0].id;
 /** Crash cost at which a map dot reaches full size (about one death); costlier crashes stay at full size. */
 export const CRASH_COST_FULL_SIZE = 15_000_000;
 
-export const CRASH_TYPE_COLORS: Record<string, [number, number, number]> = {
-  fatal: [220, 38, 38],
-  injury: [234, 88, 12],
-  property_damage: [37, 99, 235],
-};
 
 export const CHOROPLETH_RAMP: Array<[number, number, number]> = [
   [255, 247, 236],

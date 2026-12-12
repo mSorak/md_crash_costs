@@ -928,68 +928,6 @@ body,
   color: var(--text);
 }
 
-.crash-detail-wrap {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 20px 24px;
-}
-
-.crash-detail-card {
-  padding: 20px 22px;
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.06);
-}
-
-.crash-detail-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 16px;
-}
-
-.crash-detail-header h2 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.crash-detail-close {
-  border: none;
-  background: none;
-  font-size: 24px;
-  line-height: 1;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0 4px;
-}
-
-.crash-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px 20px;
-  margin: 0;
-}
-
-.crash-detail-grid dt {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--text-muted);
-  margin-bottom: 2px;
-}
-
-.crash-detail-grid dd {
-  margin: 0;
-  font-size: 14px;
-}
-
-.crash-detail-wide {
-  grid-column: 1 / -1;
-}
-
 /* ── Responsive ────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
@@ -1586,4 +1524,173 @@ body,
     flex: none;
     height: 82vh;
   }
+}
+
+/* Crash dot key (legend), hover card and detail card */
+.legend-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+
+.legend-crashes {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #eee;
+}
+
+.legend-note {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.crash-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 0;
+  box-shadow: 0 0 0 1px rgba(28, 25, 23, 0.25);
+}
+
+.crash-pop-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.crash-pop-when {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.crash-pop-where {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.crash-pop-outcome {
+  margin-top: 4px;
+}
+
+.crash-pop-cost {
+  margin-top: 2px;
+}
+
+.crash-pop-cost strong {
+  color: var(--accent-dark);
+}
+
+.crash-card-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+
+.crash-card-nm {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1.5px solid #1e3a8a;
+  border-radius: 999px;
+  color: #1e3a8a;
+  font-size: 10px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.crash-card-title {
+  font-size: 1.15rem;
+}
+
+.crash-card-sub {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.crash-card-muted {
+  color: var(--text-muted);
+}
+
+.crash-card-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+
+.crash-card-flag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f5f5f4;
+  border: 1px solid var(--panel-border);
+  font-size: 11px;
+}
+
+.crash-card-costs {
+  margin: 2px 0 6px;
+  font-size: 12px;
+}
+
+.crash-card-costs summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.crash-card-costs table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+}
+
+.crash-card-costs td {
+  padding: 2px 0;
+}
+
+.crash-card-costs td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.crash-card-subtotal td {
+  border-top: 1px solid var(--panel-border);
+  font-weight: 600;
+}
+
+.crash-card-total td {
+  border-top: 2px solid var(--text);
+  font-weight: 700;
+}
+
+.crash-card-foot {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.crash-card {
+  max-height: calc(100% - 86px);
+  overflow-y: auto;
+}
+
+.place-card-title.crash-card-title {
+  margin-bottom: 2px;
+}
+
+@media (max-width: 720px) {
+  .crash-card {
+    max-height: 70%;
+  }
+}
+
+/* The crash card explains its dot; the legend would sit under it. */
+.crash-card ~ .legend-panel {
+  display: none;
 }
