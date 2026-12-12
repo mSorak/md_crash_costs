@@ -17,6 +17,10 @@ interface Props {
   onAddToComparison: () => void;
   onShowComparison: () => void;
   onShowTrends?: () => void;
+  /** The map is focused on this place. */
+  focused?: boolean;
+  /** Fly the map to this place and focus on it. */
+  onFocusMap?: () => void;
   onClose: () => void;
 }
 
@@ -36,6 +40,8 @@ export function PlaceCard({
   onAddToComparison,
   onShowComparison,
   onShowTrends,
+  focused = false,
+  onFocusMap,
   onClose,
 }: Props) {
   const perResidentDef = metrics.find((m) => m.id === "comprehensive_cost_per_capita");
@@ -88,6 +94,11 @@ export function PlaceCard({
       )}
 
       <div className="place-card-actions">
+        {!isState && !focused && onFocusMap && (
+          <button type="button" className="place-card-button" onClick={onFocusMap}>
+            Focus map
+          </button>
+        )}
         {!isState &&
           (inComparison ? (
             <button type="button" className="link-button" onClick={onShowComparison}>

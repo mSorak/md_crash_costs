@@ -1518,3 +1518,72 @@ body,
   color: var(--text);
   margin-bottom: 4px;
 }
+
+/* Focus mode: the map shows one place, like the printed report. */
+.map-focus-bar {
+  position: absolute;
+  z-index: 100;
+  top: 16px;
+  right: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 420px);
+  padding: 4px 4px 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.1);
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.map-focus-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-focus-exit {
+  flex: none;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-dark);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-focus-exit::after {
+  content: " ×";
+}
+
+.map-focus-exit:hover {
+  background: var(--accent);
+}
+
+.legend-panel--focus {
+  width: auto;
+  max-width: 300px;
+}
+
+@media (max-width: 720px) {
+  .map-focus-bar {
+    top: 58px;
+    left: 10px;
+    right: auto;
+    max-width: calc(100% - 60px);
+  }
+
+  .map-focus-text {
+    display: none;
+  }
+
+  /* The card covers the bottom of the map on phones: give a focused place room above it. */
+  .map-section--focus {
+    flex: none;
+    height: 82vh;
+  }
+}

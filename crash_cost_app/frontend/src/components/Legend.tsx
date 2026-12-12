@@ -7,9 +7,37 @@ interface Props {
   metric: MetricDef | undefined;
   scale: Scale | null;
   showCrashLegend: boolean;
+  /** Focus mode: the colour fill is off, so the legend is about crashes only. */
+  focusName?: string | null;
+  /** Focus mode below crash zoom: only fatal and injury crashes are drawn. */
+  severeOnly?: boolean;
 }
 
-export function Legend({ metric, scale, showCrashLegend }: Props) {
+export function Legend({ metric, scale, showCrashLegend, focusName = null, severeOnly = false }: Props) {
+  if (focusName) {
+    return (
+      <div className="panel legend-panel legend-panel--focus">
+        <h2>Crashes in {focusName}</h2>
+        <div style={{ display: "flex", gap: 12, fontSize: 12 }}>
+          <span>
+            <Swatch color={CRASH_TYPE_COLORS.fatal} /> Fatal
+          </span>
+          <span>
+            <Swatch color={CRASH_TYPE_COLORS.injury} /> Injury
+          </span>
+          {!severeOnly && (
+            <span>
+              <Swatch color={CRASH_TYPE_COLORS.property_damage} /> Property
+            </span>
+          )}
+        </div>
+        <p style={{ marginTop: 6, marginBottom: 0, color: "var(--text-muted)", fontSize: 12 }}>
+          Size shows the crash's total cost.
+          {severeOnly && " Zoom in to add property-damage crashes."}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="panel legend-panel">
       <h2>{metric?.label ?? "Primary metric"}</h2>
