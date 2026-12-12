@@ -81,7 +81,7 @@ export interface ReportData {
   compare: CompareRow[];
   months: MonthRow[];
   factors: { self: FactorShares; state: FactorShares };
-  roads: RoadRow[];
+  roads: { rows: RoadRow[]; unnamed_cost_share: number | null };
   map: { fatal_only: boolean; points: ReportPoint[] };
 }
 
@@ -365,7 +365,7 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
           </section>
         </div>
 
-        {data.roads.length > 0 && (
+        {data.roads.rows.length > 0 && (
           <section className="report-block report-roads">
             <h2>Costliest roads, {span}</h2>
             <table className="report-table report-table--roads">
@@ -380,7 +380,7 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
                 </tr>
               </thead>
               <tbody>
-                {data.roads.map((r) => (
+                {data.roads.rows.map((r) => (
                   <tr key={r.road}>
                     <td>{titleCaseRoad(r.road)}</td>
                     <td>{formatNumber(r.n_crashes)}</td>
@@ -392,6 +392,12 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
                 ))}
               </tbody>
             </table>
+            {data.roads.unnamed_cost_share != null && data.roads.unnamed_cost_share >= 0.005 && (
+              <p className="report-foot">
+                Crashes with no road name in the police report ({pct(data.roads.unnamed_cost_share)} of crash costs here) are
+                left out of this list.
+              </p>
+            )}
           </section>
         )}
 
