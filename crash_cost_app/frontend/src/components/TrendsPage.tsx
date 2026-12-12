@@ -178,6 +178,17 @@ export function TrendsPage({
   const throughMonth = through.slice(0, 7);
   const lastMonthPartial = Boolean(through) && !isMonthEnd(through);
   const measureDef = MEASURES.find((m) => m.id === measure)!;
+  // Line charts leave out the current, partial month: a few days of data would read as a sharp drop.
+  // The most recent full months stay, marked provisional.
+  const partialMonth = lastMonthPartial ? throughMonth : null;
+  const fullMonths = useMemo(
+    () => (months && partialMonth ? months.filter((r) => r.month !== partialMonth) : months),
+    [months, partialMonth],
+  );
+  const fullFactorMonths = useMemo(
+    () => (factorMonths && partialMonth ? factorMonths.filter((r) => r.month !== partialMonth) : factorMonths),
+    [factorMonths, partialMonth],
+  );
 
   return (
     <main className="site-main trends">
@@ -255,13 +266,13 @@ export function TrendsPage({
           <h2>{trendsContent.panels.factorMonths}</h2>
         </div>
         <FactorSmallMultiples
-          rows={factorMonths}
+          rows={fullFactorMonths}
           factors={metadata.factors ?? []}
           provisionalMonth={provisionalMonth}
         />
         <p className="trends-caption">
           Monthly comprehensive cost of crashes involving each factor. Each chart has its own scale,
-          so compare shapes, not heights. {trendsContent.provisionalNote}
+          so compare shapes, not heights. {trendsContent.provisionalNote}{partialMonth ? ` ${trendsContent.partialNote}` : ""}
         </p>
       </section>
 
@@ -292,10 +303,11 @@ export function TrendsPage({
             onChange={(v) => setMeasure(v as Measure)}
           />
         </div>
-        <YearOverYear rows={months} measure={measure} provisionalMonth={provisionalMonth} />
+        <YearOverYear rows={fullMonths} measure={measure} provisionalMonth={provisionalMonth} />
         <p className="trends-caption">
           {measureDef.label} each month, one line per year. Dashed: provisional months, which will
           rise as late reports arrive, so a gap against last year there is not yet a real drop.
+          {partialMonth ? ` ${trendsContent.partialNote}` : ""}
         </p>
       </section>
     </main>
