@@ -26,6 +26,15 @@ from . import data as data_module
 MAP_POINT_LIMIT = 60000
 TOP_ROADS = 5
 
+# Road names that mean "not recorded". Crashes with these are left out of the roads ranking
+# (the report says what share of cost that is) rather than ranked as a road.
+PLACEHOLDER_ROADS = (
+    "NO NAME", "NONAME", "UNKNOWN", "UNK", "N/A", "NA", "NONE", "UNNAMED", "NOT STATED",
+    "NOT AVAILABLE", "OTHER", "0", "-", ".",
+)
+_ROAD_KEY = "upper(trim(regexp_replace(road_name, '\\s+', ' ', 'g')))"
+_ROAD_OK = f"(road_name IS NOT NULL AND {_ROAD_KEY} <> '' AND {_ROAD_KEY} NOT IN ({', '.join(repr(p) for p in PLACEHOLDER_ROADS)}))"
+
 _MEASURES = """
     COUNT(*) AS n_crashes,
     SUM(CASE WHEN severity_code IN (1, 2) THEN 1 ELSE 0 END) AS n_fatal_injury,
@@ -169,15 +178,16 @@ def _factors(level: str, geoid: str | None, w: dict[str, str]) -> dict[str, Any]
     )
 
 
-def _roads(level: str, geoid: str | None, w: dict[str, str]) -> list[dict[str, Any]]:
+def _roads(level: str, geoid: str | None, w: dict[str, str]) -> dict[str, Any]:
+    """The costliest named roads, and the share of cost on crashes with no usable road name."""
     if not _has("road_name"):
-        return []
+        return {"rows": [], "unnamed_cost_share": None}
     gsql, gp = _geo_where(level, geoid)
     wsql, wp = _window_where(w)
     nm = "SUM(CASE WHEN nonmotorist THEN 1 ELSE 0 END)" if _has("nonmotorist") else "0"
     cols, rows = data_module.run_query(
         f"""
-        SELECT upper(trim(road_name)) AS road,
+        SELECT {_ROAD_KEY} AS road,
                COUNT(*) AS n_crashes,
                SUM(CASE WHEN severity_code IN (1, 2) THEN 1 ELSE 0 END) AS n_fatal_injury,
                COALESCE(SUM(n_fatalities_person), 0) AS deaths,
@@ -185,12 +195,17 @@ def _roads(level: str, geoid: str | None, w: dict[str, str]) -> list[dict[str, A
                {nm} AS nm_crashes,
                COALESCE(SUM(cost_total), 0) AS cost
         FROM crashes
-        WHERE {gsql} AND {wsql} AND road_name IS NOT NULL AND trim(road_name) <> ''
+        WHERE {gsql} AND {wsql} AND {_ROAD_OK}
         GROUP BY 1 ORDER BY cost DESC LIMIT ?
         """,
         [*gp, *wp, TOP_ROADS],
     )
-    return [dict(zip(cols, r)) for r in rows]
+    _, share = data_module.run_query(
+        f"""SELECT SUM(CASE WHEN {_ROAD_OK} THEN 0 ELSE cost_total END) / NULLIF(SUM(cost_total), 0)
+            FROM crashes WHERE {gsql} AND {wsql}""",
+        [*gp, *wp],
+    )
+    return {"rows": [dict(zip(cols, r)) for r in rows], "unnamed_cost_share": share[0][0] if share else None}
 
 
 def _points(level: str, geoid: str | None, w: dict[str, str]) -> dict[str, Any]:

@@ -84,3 +84,10 @@ def test_receipt_lines_add_up_to_the_total():
     assert abs(m["c_economic"] + m["c_quality_of_life"] - m["cost"]) <= 1e-4 * m["cost"] + 1
     per = m["c_per_resident_year"]
     assert abs(per["c_economic"] + per["c_quality_of_life"] - m["cost_per_resident_year"]) < 0.01
+
+
+def test_roads_leave_out_placeholder_names():
+    rep = _get("/api/report", level="state")
+    names = [r["road"] for r in rep["roads"]["rows"]]
+    assert names and "NO NAME" not in names
+    assert 0 < rep["roads"]["unnamed_cost_share"] < 1

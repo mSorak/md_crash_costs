@@ -288,7 +288,7 @@ def build_crashes(
                 "route_type": rng.choices(ROUTE_TYPE, weights=[15, 15, 30, 30, 10])[0],
                 "speed_limit_mph": float(rng.choice([25, 30, 35, 40, 45, 50, 55, 65])),
                 "day_of_week": WEEKDAYS[day.weekday()],
-                "road_name": rng.choice(ROADS),
+                "road_name": rng.choice(ROADS + ["No Name"]),
                 "cross_street": rng.choice(ROADS + [None, None]),
                 # --- geography ---
                 "GEOID_county": county["properties"]["GEOID"],
