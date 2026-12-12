@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
+import html
 import os
 from datetime import date
 from typing import Any
+from urllib.parse import parse_qs
 
 import orjson
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import ORJSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, ORJSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import data as data_module
@@ -29,25 +32,72 @@ from .metrics import (
 
 app = FastAPI(title="Crash Cost App", default_response_class=ORJSONResponse)
 
-# Staging: password prompt and no indexing, switched on by the STAGING_PASSWORD env var (a Fly secret on the
+# Staging: password gate and no indexing, switched on by the STAGING_PASSWORD env var (a Fly secret on the
 # staging app only). Production never sets it. /api/health stays open for Fly's health checks.
+# Two ways in: HTTP Basic auth (scripts, curl) or a sign-in page that sets a cookie. Page requests get the
+# sign-in page rather than a Basic-auth prompt, because some browsers (the Claude app's built-in one) can't
+# show that prompt.
 _STAGING_PASSWORD = os.environ.get("STAGING_PASSWORD")
+_STAGING_COOKIE = "staging_auth"
+_STAGING_LOGIN_PATH = "/__staging/login"
+_NOINDEX = {"X-Robots-Tag": "noindex, nofollow"}
+
+
+def _staging_token(password: str) -> str:
+    return hmac.new(password.encode(), b"crash-cost-md staging", hashlib.sha256).hexdigest()
+
+
+def _safe_next(value: str) -> str:
+    return value if value.startswith("/") and not value.startswith("//") and "\\" not in value else "/"
+
+
+def _staging_login_page(next_path: str, failed: bool = False) -> str:
+    err = '<p class="err">That password didn\'t work.</p>' if failed else ""
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Staging sign-in</title><style>
+body{{font-family:system-ui,sans-serif;background:#f5f5f4;color:#1c1917;display:grid;place-items:center;min-height:100vh;margin:0}}
+form{{background:#fff;padding:28px 32px;border-radius:8px;box-shadow:0 1px 4px #0002;width:min(320px,90vw)}}
+h1{{font-size:18px;margin:0 0 4px}}p{{font-size:14px;color:#57534e;margin:0 0 16px}}.err{{color:#b91c1c}}
+input{{width:100%;box-sizing:border-box;padding:8px;font-size:15px;margin-bottom:12px}}
+button{{padding:8px 16px;font-size:15px}}</style></head><body>
+<form method="post" action="{_STAGING_LOGIN_PATH}"><h1>Maryland crash costs: staging</h1>
+<p>Test site. Enter the staging password.</p>{err}
+<input type="hidden" name="next" value="{html.escape(next_path, quote=True)}">
+<input type="password" name="password" aria-label="Password" autocomplete="current-password" autofocus>
+<button type="submit">Sign in</button></form></body></html>"""
+
+
 if _STAGING_PASSWORD:
     @app.middleware("http")
     async def _staging_gate(request: Request, call_next):
-        if request.url.path != "/api/health":
-            ok = False
+        path = request.url.path
+        if path == _STAGING_LOGIN_PATH and request.method == "POST":
+            form = parse_qs((await request.body()).decode("utf-8", "replace"))
+            pw = form.get("password", [""])[0]
+            next_path = _safe_next(form.get("next", ["/"])[0])
+            if not hmac.compare_digest(pw.encode(), _STAGING_PASSWORD.encode()):
+                return HTMLResponse(_staging_login_page(next_path, failed=True), status_code=401, headers=_NOINDEX)
+            resp = RedirectResponse(next_path, status_code=303, headers=_NOINDEX)
+            resp.set_cookie(_STAGING_COOKIE, _staging_token(_STAGING_PASSWORD), max_age=30 * 24 * 3600,
+                            httponly=True, secure=request.headers.get("x-forwarded-proto", request.url.scheme) == "https", samesite="lax")
+            return resp
+        if path != "/api/health":
+            ok = hmac.compare_digest(request.cookies.get(_STAGING_COOKIE, ""), _staging_token(_STAGING_PASSWORD))
             auth = request.headers.get("authorization", "")
-            if auth.lower().startswith("basic "):
+            if not ok and auth.lower().startswith("basic "):
                 try:
                     _user, _, pw = base64.b64decode(auth[6:]).decode().partition(":")
-                    ok = hmac.compare_digest(pw, _STAGING_PASSWORD)
+                    ok = hmac.compare_digest(pw.encode(), _STAGING_PASSWORD.encode())
                 except (ValueError, UnicodeDecodeError):
                     ok = False
             if not ok:
+                if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+                    next_path = _safe_next(path + (f"?{request.url.query}" if request.url.query else ""))
+                    return HTMLResponse(_staging_login_page(next_path), status_code=401, headers=_NOINDEX)
                 return PlainTextResponse("Staging site: password required.", status_code=401,
                                          headers={"WWW-Authenticate": 'Basic realm="crash-cost-md staging"',
-                                                  "X-Robots-Tag": "noindex, nofollow"})
+                                                  **_NOINDEX})
         response = await call_next(request)
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
         return response
