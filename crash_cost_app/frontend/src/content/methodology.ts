@@ -85,7 +85,7 @@ export const methodologyContent = {
       paragraphs: [
 
         "Each crash point is spatially joined to 2024 TIGER/Line boundaries for Maryland counties, census tracts, and places (CDPs and incorporated places). Population and vehicle-ownership context come from NHGIS / ACS summaries merged at prepare time.",
-        "Baltimore City has no census places, so in the city the place level shows its official Neighborhood Statistical Areas (Baltimore City Department of Planning, 2020). Crashes are placed in a neighborhood by their location. Neighborhood population is the 2020 Census count, scaled so the neighborhoods add up to the city's ACS population.",
+        "In Baltimore City the only census place is the whole city, which the county level already shows, so in the city the place level shows its official Neighborhood Statistical Areas (Baltimore City Department of Planning, 2020). Crashes are placed in a neighborhood by their location. Neighborhood population is the 2020 Census count, scaled so the neighborhoods add up to the city's ACS population.",
 
       ],
 
