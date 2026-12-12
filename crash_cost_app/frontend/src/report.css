@@ -1,0 +1,488 @@
+/* One-page geography report. The sheet is a US Letter page on screen and on paper. */
+
+@page {
+  size: letter portrait;
+  margin: 0.4in;
+}
+
+.report-shell {
+  min-height: 100vh;
+  background: #e7e5e4;
+  padding: 16px 0 40px;
+  font-size: 11px;
+  color: var(--text);
+}
+
+.report-loading,
+.report-error {
+  padding: 40px;
+  text-align: center;
+  font-size: 15px;
+}
+
+.report-toolbar {
+  width: 7.7in;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.report-toolbar a {
+  color: var(--accent-dark);
+}
+.report-toolbar-hint {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.report-sheet {
+  box-sizing: border-box;
+  width: 8.5in;
+  min-height: 11in;
+  margin: 0 auto;
+  padding: 0.4in;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.3;
+}
+
+.report-fixture {
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-weight: 700;
+  text-align: center;
+  padding: 3px;
+  border-radius: 4px;
+}
+
+.report-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 3px solid var(--accent);
+  padding-bottom: 6px;
+}
+.report-kicker {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-dark);
+}
+.report-title {
+  font-size: 24px;
+  line-height: 1.1;
+  margin: 2px 0 3px;
+}
+.report-sub {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.report-brand {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.report-brand strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.report-kpis {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+  gap: 8px;
+}
+.report-kpi {
+  border: 1px solid #e7e5e4;
+  border-radius: 6px;
+  padding: 4px 9px;
+}
+.report-kpi--accent {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+.report-kpi-label {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.report-kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.report-kpi--accent .report-kpi-value {
+  color: var(--accent-dark);
+}
+.report-kpi-note {
+  font-size: 10.5px;
+  color: #57534e;
+}
+.report-window {
+  margin: -2px 0 0;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 12px;
+}
+.report-grid--bottom {
+  grid-template-columns: 1.25fr 1fr;
+}
+.report-block h2,
+.report-ped h2 {
+  font-size: 12.5px;
+  margin: 0 0 4px;
+  color: var(--text);
+}
+.report-lede {
+  margin: 0 0 5px;
+  font-size: 11.5px;
+}
+.report-foot {
+  margin: 3px 0 0;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.report-table {
+  width: 100%;
+  font-size: 10.5px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.report-table th,
+.report-table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid #f0efed;
+  text-align: right;
+  vertical-align: bottom;
+}
+.report-table thead th {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-weight: 600;
+  border-bottom: 1px solid #d6d3d1;
+}
+.report-table tbody th {
+  text-align: left;
+  width: 50%;
+  white-space: nowrap;
+  font-weight: 400;
+  color: #44403c;
+}
+.report-table .report-col-self {
+  font-weight: 700;
+  color: var(--accent-dark);
+  background: #fff7ed;
+}
+.report-table--roads td:first-child,
+.report-table--roads th:first-child {
+  text-align: left;
+}
+
+.report-map {
+  position: relative;
+  flex: 1;
+  min-height: 2.3in;
+  border: 1px solid #e7e5e4;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f5f5f4;
+}
+.report-map-live,
+.report-map-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.report-map-attrib {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font-size: 7.5px;
+  color: #57534e;
+  background: rgba(255, 255, 255, 0.75);
+  padding: 0 3px;
+}
+.report-map-legend {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 10px;
+  color: #44403c;
+}
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  margin-right: 3px;
+}
+.dot--fatal {
+  background: #b91c1c;
+}
+.dot--injury {
+  background: #f97316;
+}
+.dot--nm {
+  background: #fff;
+  border: 2px solid #1e3a8a;
+  box-sizing: border-box;
+}
+
+.report-ped {
+  display: grid;
+  grid-template-columns: 1.15fr 1.35fr 1fr;
+  gap: 12px;
+  align-items: center;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 5px solid #1e3a8a;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.report-ped h2 {
+  color: #1e3a8a;
+}
+.report-ped-head p {
+  margin: 0;
+  font-size: 11px;
+}
+.report-ped-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+}
+.report-stat-value {
+  font-size: 17px;
+  font-weight: 700;
+  color: #1e3a8a;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.report-stat-label {
+  font-size: 9.5px;
+  color: #44403c;
+}
+.report-ped-bars-title {
+  font-size: 10px;
+  color: #44403c;
+  margin-bottom: 3px;
+}
+.report-bar-row {
+  display: grid;
+  grid-template-columns: 70px 1fr 34px;
+  gap: 5px;
+  align-items: center;
+  font-size: 10px;
+  margin-bottom: 2px;
+}
+.report-bar-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.report-bar-track {
+  height: 8px;
+  background: #dbeafe;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.report-bar-fill {
+  display: block;
+  height: 100%;
+  background: #93c5fd;
+}
+.report-bar-fill.is-self {
+  background: #1e3a8a;
+}
+.report-bar-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-chart .trends-legend {
+  font-size: 9.5px;
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+.report-factors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.report-factor {
+  display: grid;
+  grid-template-columns: 118px 1fr 34px;
+  gap: 6px;
+  align-items: center;
+  font-size: 10.5px;
+}
+.report-factor-track {
+  position: relative;
+  height: 11px;
+  background: #f5f5f4;
+  border-radius: 3px;
+}
+.report-factor-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+}
+.report-factor-md {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #1c1917;
+}
+.report-factor-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-footer {
+  margin-top: auto;
+  border-top: 1px solid #e7e5e4;
+  padding-top: 5px;
+  font-size: 8px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+.report-footer p {
+  margin: 0 0 2px;
+}
+.report-url {
+  color: var(--accent-dark);
+  word-break: break-all;
+}
+
+.trends-report-link {
+  text-decoration: none;
+  align-self: flex-end;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+  .report-shell {
+    padding: 0;
+    background: #fff;
+  }
+  .report-sheet {
+    width: auto;
+    min-height: 0;
+    height: 10.15in;
+    padding: 0;
+    margin: 0;
+    box-shadow: none;
+    overflow: hidden;
+  }
+  .report-sheet * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+@media screen and (max-width: 860px) {
+  .report-shell {
+    overflow-x: auto;
+  }
+  .report-toolbar {
+    width: auto;
+    padding: 0 12px;
+    flex-wrap: wrap;
+  }
+}
+
+/* The cost receipt */
+.receipt {
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.receipt th,
+.receipt td {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.receipt thead th {
+  line-height: 1.15;
+}
+.receipt tbody th {
+  white-space: normal;
+  width: 40%;
+}
+.receipt .receipt-item th {
+  padding-left: 10px;
+}
+.receipt .receipt-item th,
+.receipt .receipt-item td {
+  border-bottom: 1px dotted #d6d3d1;
+}
+.receipt .receipt-subtotal th,
+.receipt .receipt-subtotal td {
+  border-top: 1px solid #a8a29e;
+  font-weight: 600;
+}
+.receipt .receipt-total th,
+.receipt .receipt-total td {
+  border-top: 2px solid #1c1917;
+  border-bottom: 3px double #1c1917;
+  font-weight: 700;
+  font-size: 11.5px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.receipt .receipt-total th {
+  color: var(--text);
+}
+.receipt-note {
+  display: block;
+  font-size: 8.5px;
+  color: var(--text-muted);
+  line-height: 1.1;
+}
+.report-table--rates thead th:first-child {
+  text-align: left;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.report-mapblock {
+  display: flex;
+  flex-direction: column;
+}
+
+.report-factor.is-nm .report-factor-fill {
+  background: #1e3a8a;
+}
+.report-factor.is-nm .report-factor-label {
+  color: #1e3a8a;
+  font-weight: 600;
+}

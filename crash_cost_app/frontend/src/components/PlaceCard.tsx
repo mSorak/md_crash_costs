@@ -1,4 +1,5 @@
-import { levelLabel } from "../geoSelection";
+import { geoLabel } from "../geoSelection";
+import { reportUrl } from "../reportLink";
 import { formatCompactCurrency, formatCurrency, formatEvery, formatNumber } from "../format";
 import { computeMetricValue } from "../metrics";
 import type { MetricDef, SelectedGeo, SummaryFeature } from "../types";
@@ -52,7 +53,7 @@ export function PlaceCard({
         ×
       </button>
       <div className="place-card-kicker">
-        {levelLabel(geo.level)} · {periodPhrase}
+        {geoLabel(geo)} · {periodPhrase}
         {filtered && " · filtered"}
       </div>
       <h2 className="place-card-title">{geo.name}</h2>
@@ -107,6 +108,9 @@ export function PlaceCard({
             Trends →
           </button>
         )}
+        <a className="link-button" href={reportUrl(geo)} target="_blank" rel="noopener">
+          Print report
+        </a>
       </div>
     </aside>
   );

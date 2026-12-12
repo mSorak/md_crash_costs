@@ -72,7 +72,11 @@ cd ../backend && uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Zoom levels (`frontend/src/config.ts`): counties → places → tracts → individual crashes.
 
-**API:** `/api/health`, `/api/metadata`, `/api/geo/{level}`, `/api/summary/{level}`, `/api/crashes`.
+**API:** `/api/health`, `/api/metadata`, `/api/geo/{level}`, `/api/summary/{level}`, `/api/crashes`, `/api/timeseries`, `/api/report`.
+
+**Baltimore neighborhoods:** the `place` layer also holds Baltimore City's Neighborhood Statistical Areas (GEOID `nsa-<slug>`, properties `kind: "neighborhood"`, `county_geoid: "24510"`). Crashes in the city carry the neighborhood in `GEOID_place`.
+
+**Printable report:** `/?report=<level>:<geoid>` (e.g. `/?report=place:nsa-hampden`) renders a one-page, Letter-size report from `/api/report`, with a fixed set of measures that ignores the map's filters. Print it or save it as PDF from the browser.
 
 **Site copy:** edit `frontend/src/content/*.ts` (markdown links: `[text](url)`).
 

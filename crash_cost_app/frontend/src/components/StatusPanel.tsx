@@ -11,7 +11,7 @@ interface Props {
 
 const LEVEL_LABELS: Record<Level, string> = {
   county: "County",
-  place: "Census Place / CDP",
+  place: "Census Place / CDP / Baltimore neighborhood",
   tract: "Census Tract",
 };
 

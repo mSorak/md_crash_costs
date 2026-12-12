@@ -26,6 +26,16 @@ export function parseSelectionKey(key: string): { level: GeoLevel; geoid: string
   return { level, geoid };
 }
 
+/** Baltimore City neighborhoods (Neighborhood Statistical Areas) sit in the place layer with "nsa-" GEOIDs. */
+export function isNeighborhood(level: GeoLevel, geoid: string): boolean {
+  return level === "place" && geoid.startsWith("nsa-");
+}
+
+/** Label for one selected geography: like levelLabel, but names neighborhoods. */
+export function geoLabel(geo: { level: GeoLevel; geoid: string }): string {
+  return isNeighborhood(geo.level, geo.geoid) ? "Baltimore neighborhood" : levelLabel(geo.level);
+}
+
 export function levelLabel(level: GeoLevel): string {
   switch (level) {
     case "state":
@@ -33,7 +43,7 @@ export function levelLabel(level: GeoLevel): string {
     case "county":
       return "County";
     case "place":
-      return "CDP / Place";
+      return "Place or neighborhood";
     case "tract":
       return "Census tract";
   }

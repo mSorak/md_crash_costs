@@ -19,7 +19,8 @@ import { CHOROPLETH_RAMP } from "../config";
 import { trendsContent } from "../content/trends";
 import type { FilterArgs } from "../filterArgs";
 import { formatCompactCurrency, formatNumber } from "../format";
-import { levelLabel } from "../geoSelection";
+import { geoLabel } from "../geoSelection";
+import { reportUrl } from "../reportLink";
 import { dataThrough } from "../periods";
 import type { Metadata, SelectedGeo } from "../types";
 
@@ -31,7 +32,7 @@ const INK = "#44403c"; // 12-month average line
 const YEAR_COLORS = [BLUE, AQUA, ACCENT];
 const NARROW = typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches;
 
-type Measure = "n_crashes" | "deaths" | "injuries" | "cost";
+export type Measure = "n_crashes" | "deaths" | "injuries" | "cost";
 
 const MEASURES: Array<{ id: Measure; label: string; short: string }> = [
   { id: "cost", label: "Crash costs", short: "cost" },
@@ -40,7 +41,7 @@ const MEASURES: Array<{ id: Measure; label: string; short: string }> = [
   { id: "injuries", label: "People injured", short: "injuries" },
 ];
 
-interface MonthRow {
+export interface MonthRow {
   month: string;
   n_crashes: number;
   n_fatal_injury: number;
@@ -189,11 +190,16 @@ export function TrendsPage({
             <select value={geo?.key} onChange={(e) => setGeoKey(e.target.value)}>
               {selections.map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.name} ({levelLabel(s.level)})
+                  {s.name} ({geoLabel(s)})
                 </option>
               ))}
             </select>
           </label>
+          {geo && (
+            <a className="place-card-button trends-report-link" href={reportUrl(geo)} target="_blank" rel="noopener">
+              Print one-page report
+            </a>
+          )}
           <p className="trends-note">{trendsContent.filtersNote}</p>
         </div>
         {error && <div className="error-banner trends-error">{error}</div>}
@@ -296,7 +302,7 @@ export function TrendsPage({
   );
 }
 
-function isMonthEnd(iso: string): boolean {
+export function isMonthEnd(iso: string): boolean {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.getUTCDate() === 1;
@@ -346,16 +352,18 @@ function Hatch() {
   );
 }
 
-function MonthlyChart({
+export function MonthlyChart({
   rows,
   measure,
   provisionalMonth,
   partialMonth,
+  height = 300,
 }: {
   rows: MonthRow[] | null;
   measure: Measure;
   provisionalMonth: string | null;
   partialMonth: string | null;
+  height?: number;
 }) {
   const data = useMemo(() => {
     if (!rows) return [];
@@ -389,7 +397,7 @@ function MonthlyChart({
         <svg width="18" height="10" aria-hidden><line x1="0" y1="5" x2="18" y2="5" stroke={INK} strokeWidth="2" /></svg> 12-month average
       </span>
     </div>
-    <ResponsiveContainer width="100%" height={300}>
+    <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 8, right: 12, left: 8, bottom: 4 }} barCategoryGap={2}>
         <Hatch />
         <CartesianGrid vertical={false} stroke="#e7e5e4" />

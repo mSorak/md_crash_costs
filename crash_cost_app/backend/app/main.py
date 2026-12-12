@@ -16,6 +16,7 @@ from fastapi.responses import ORJSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import data as data_module
+from . import report as report_module
 from .config import DEV_ORIGINS, FRONTEND_DIST
 from .metrics import (
     DEFAULT_METRIC_ID,
@@ -434,6 +435,22 @@ def timeseries(
         "window_years": _window_years(date_from_s, date_to_s),
         "rows": rows,
     }
+
+
+@app.get("/api/report")
+def report(
+    level: str = Query("state", description="state | county | place | tract"),
+    geoid: str | None = Query(None),
+) -> dict[str, Any]:
+    """The one-page geography report: fixed measures, not the map's filters."""
+    if level not in ("state", "county", "place", "tract"):
+        raise HTTPException(404, f"unknown level: {level}")
+    if level != "state" and not geoid:
+        raise HTTPException(400, "geoid is required unless level=state")
+    try:
+        return report_module.build_report(level, geoid, _load_geo_props)
+    except KeyError:
+        raise HTTPException(404, f"no {level} with GEOID {geoid}")
 
 
 def _state_census_from_counties(

@@ -5,7 +5,7 @@ export const dashboardContent = {
   title: "Compare geographies",
   intro:
     "Add counties or communities from the map or search bar. Charts show per-capita rates so different geographic levels compare fairly. Totals below show the crash counts and costs behind those rates.",
-  searchPlaceholder: "Search counties and places…",
+  searchPlaceholder: "Search counties, places and Baltimore neighborhoods…",
   emptySelection: "Select a geography on the map or search above to compare.",
   contextHeading: "Totals behind the rates",
   chartsHeading: "Rate comparison",

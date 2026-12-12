@@ -79,6 +79,16 @@ WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 N_COUNTY_COLS, N_COUNTY_ROWS = 4, 3  # 12 counties
 TRACTS_PER_COUNTY_SIDE = 3  # 9 tracts per county
 PLACES_PER_COUNTY = 2
+# One fixture county stands in for Baltimore City: no census places, and a grid
+# of neighborhoods (like the city's Neighborhood Statistical Areas) in the place
+# layer instead. Neighborhood GEOIDs are "nsa-<slug>"; they carry kind and county_geoid.
+CITY_INDEX = 6
+CITY_GEOID = "24510"
+NSA_COLS, NSA_ROWS = 4, 3
+NSA_NAMES = [
+    "Abbott Row", "Birch Hill", "Copper Mill", "Dunmore", "Easton Yards", "Fallsway Park",
+    "Greer Square", "Holloway", "Inlet Point", "Jasper Heights", "Kiln Street", "Lindale",
+]
 
 
 def _box(w: float, s: float, e: float, n: float) -> dict:
@@ -102,7 +112,8 @@ def build_geographies(rng: random.Random) -> dict:
     idx = 0
     for r in range(N_COUNTY_ROWS):
         for c in range(N_COUNTY_COLS):
-            countyfp = f"{2 * idx + 1:03d}"
+            is_city = idx == CITY_INDEX
+            countyfp = CITY_GEOID[2:] if is_city else f"{2 * idx + 1:03d}"
             geoid = f"24{countyfp}"
             w, s = west + c * cw, south + r * ch
             e, n = w + cw, s + ch
@@ -128,7 +139,28 @@ def build_geographies(rng: random.Random) -> dict:
                             _box(tw0, ts0, tw0 + tw, ts0 + th),
                         )
                     )
-            for p in range(PLACES_PER_COUNTY):
+            if is_city:
+                nw, nh = cw / NSA_COLS, ch / NSA_ROWS
+                for k in range(NSA_COLS * NSA_ROWS):
+                    nx, ny = w + (k % NSA_COLS) * nw, s + (k // NSA_COLS) * nh
+                    nname = NSA_NAMES[k]
+                    places.append(
+                        _feature(
+                            {
+                                "GEOID": "nsa-" + nname.lower().replace(" ", "-"),
+                                "name": nname,
+                                "lsad": "NSA",
+                                "kind": "neighborhood",
+                                "county_geoid": geoid,
+                                "population": rng.randint(2000, 15000),
+                                "vehicles_per_person": None,
+                                "pct_hh_no_vehicle": None,
+                                "population_note": "fixture",
+                            },
+                            _box(nx, ny, nx + nw, ny + nh),
+                        )
+                    )
+            for p in range(0 if is_city else PLACES_PER_COUNTY):
                 pgeoid = f"24{idx:02d}{p}00"
                 px = w + cw * (0.15 + 0.45 * p)
                 py = s + ch * (0.2 + 0.4 * p)
@@ -152,7 +184,7 @@ def build_geographies(rng: random.Random) -> dict:
                 _feature(
                     {
                         "GEOID": geoid,
-                        "name": f"{county_names[idx]} County",
+                        "name": "Baltimore City" if is_city else f"{county_names[idx]} County",
                         "population": pop_county,
                         "vehicles_per_person": round(rng.uniform(0.6, 0.95), 3),
                         "pct_hh_no_vehicle": round(rng.uniform(2, 25), 2),

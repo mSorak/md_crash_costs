@@ -12,7 +12,7 @@ import {
 import type { SearchEntry } from "../buildSearchIndex";
 import { dashboardContent } from "../content/dashboard";
 import { colorCss } from "../geoColors";
-import { levelLabel } from "../geoSelection";
+import { geoLabel } from "../geoSelection";
 import { computeMetricValue, rateMetrics } from "../metrics";
 import { formatCurrency, formatMetric, formatNumber } from "../format";
 import { lookupSummary, type SummaryCache } from "../summaryCache";
@@ -86,7 +86,7 @@ export function ComparisonDashboard({
                 />
                 <span className="dashboard-chip-text">
                   <span className="dashboard-chip-name">{sel.name}</span>
-                  <span className="dashboard-chip-level">{levelLabel(sel.level)}</span>
+                  <span className="dashboard-chip-level">{geoLabel(sel)}</span>
                 </span>
                 <button
                   type="button"
