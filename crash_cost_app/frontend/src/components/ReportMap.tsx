@@ -15,6 +15,18 @@ const BLANK_STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": "#f5f5f4" } }],
 };
 
+/**
+ * Dot sizes for the report map, from how many crashes it shows. A neighborhood has tens of dots and
+ * gets large, outlined ones; Maryland has tens of thousands and gets fine, translucent ones so dense
+ * areas read as darker rather than as one blob. Fatal dots stay larger than injury dots at every size.
+ */
+function dotStyle(n: number) {
+  if (n <= 300) return { fatal: 5.5, injury: 3.8, injuryOpacity: 0.9, stroke: 0.8, nmStroke: 1.8 };
+  if (n <= 2000) return { fatal: 4, injury: 2.4, injuryOpacity: 0.8, stroke: 0.4, nmStroke: 1.2 };
+  if (n <= 8000) return { fatal: 3, injury: 1.5, injuryOpacity: 0.6, stroke: 0, nmStroke: 0.8 };
+  return { fatal: 2.4, injury: 0.9, injuryOpacity: 0.45, stroke: 0, nmStroke: 0.5 };
+}
+
 /** Basemap style, or a plain background if the tile host can't be reached in time. */
 async function loadStyle(): Promise<maplibregl.StyleSpecification | string> {
   const url = BASEMAPS[0].url;
@@ -94,7 +106,7 @@ export function ReportMap({
           })),
         };
         map.addSource("pts", { type: "geojson", data: fc });
-        const dense = points.length > 600;
+        const st = dotStyle(points.length);
         map.addLayer({
           id: "pts",
           type: "circle",
@@ -102,11 +114,12 @@ export function ReportMap({
           // Fatal crashes drawn last, on top.
           layout: { "circle-sort-key": ["-", 3, ["get", "s"]] },
           paint: {
-            "circle-radius": ["case", ["==", ["get", "s"], 1], dense ? 3.5 : 5, dense ? 2 : 3.5],
+            "circle-radius": ["case", ["==", ["get", "s"], 1], st.fatal, st.injury],
             "circle-color": ["case", ["==", ["get", "s"], 1], "#b91c1c", "#f97316"],
-            "circle-opacity": 0.85,
+            "circle-opacity": ["case", ["==", ["get", "s"], 1], 0.95, st.injuryOpacity],
             "circle-stroke-color": ["case", ["==", ["get", "nm"], 1], "#1e3a8a", "#ffffff"],
-            "circle-stroke-width": ["case", ["==", ["get", "nm"], 1], 1.6, 0.6],
+            "circle-stroke-width": ["case", ["==", ["get", "nm"], 1], st.nmStroke, st.stroke],
+            "circle-stroke-opacity": ["case", ["==", ["get", "nm"], 1], 1, 0.8],
           },
         });
         map.once("idle", () => {

@@ -21,9 +21,9 @@ import orjson
 
 from . import data as data_module
 
-# Map points: fatal and injury crashes in the last 12 months, or fatal only
-# when there are more than this many (a county or the whole state).
-MAP_POINT_LIMIT = 4000
+# Map points: every fatal and injury crash in the last 12 months. The cap only
+# guards the response size; Maryland has roughly 20-30 thousand a year.
+MAP_POINT_LIMIT = 60000
 TOP_ROADS = 5
 
 _MEASURES = """

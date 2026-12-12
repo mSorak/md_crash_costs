@@ -6,7 +6,7 @@ import type { PickingInfo } from "@deck.gl/core";
 
 import type { CrashPoint, Level, MetricDef, SummaryFeature } from "../types";
 import { selectionKey } from "../geoSelection";
-import { CRASH_TYPE_COLORS, MARYLAND_INITIAL_VIEW, ZOOM, levelForZoom } from "../config";
+import { CRASH_COST_FULL_SIZE, CRASH_TYPE_COLORS, MARYLAND_INITIAL_VIEW, ZOOM, levelForZoom } from "../config";
 import { buildQuantileScale, colorFor, type Scale } from "../colorScale";
 import { formatGeoName, formatMetric } from "../format";
 import { computeMetricValue } from "../metrics";
@@ -241,7 +241,9 @@ export function MapView({
     });
 
     if (zoom >= ZOOM.crashesMin && crashes.length > 0) {
-      const maxCost = Math.max(1, ...crashes.map((c) => c.cost_total ?? 0));
+      // Dot area follows crash cost on a fixed scale (a death is about $13M), so a crash keeps its
+      // size as you pan. Dots grow as you zoom in, from small at the first crash zoom to full size.
+      const zoomFactor = Math.min(1.3, Math.max(0.6, 0.6 + (zoom - ZOOM.crashesMin) * 0.25));
       result.push(
         new ScatterplotLayer<CrashPoint>({
           id: "crashes",
@@ -250,19 +252,19 @@ export function MapView({
           stroked: true,
           filled: true,
           radiusUnits: "pixels",
-          lineWidthMinPixels: 1,
+          lineWidthMinPixels: zoom < 13 ? 0.5 : 1,
           getPosition: (d) => [d.lon, d.lat],
           getRadius: (d) => {
-            const c = d.cost_total ?? 0;
-            return 4 + 22 * Math.sqrt(c / maxCost);
+            const c = Math.min(d.cost_total ?? 0, CRASH_COST_FULL_SIZE);
+            return zoomFactor * (3 + 11 * Math.sqrt(c / CRASH_COST_FULL_SIZE));
           },
           getFillColor: (d) => {
             const rgb = CRASH_TYPE_COLORS[d.crash_type] ?? [110, 110, 110];
-            return [rgb[0], rgb[1], rgb[2], 235];
+            return [rgb[0], rgb[1], rgb[2], d.crash_type === "property_damage" ? 190 : 235];
           },
           getLineColor: [25, 25, 25, 230],
           updateTriggers: {
-            getRadius: [maxCost],
+            getRadius: [zoomFactor],
           },
           onHover: (info) => handleHoverCrash(info),
           onClick: (info) => {
