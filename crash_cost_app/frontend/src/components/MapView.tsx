@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { GeoJsonLayer, ScatterplotLayer, SolidPolygonLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import type { PickingInfo } from "@deck.gl/core";
+import type { Layer, PickingInfo } from "@deck.gl/core";
 
 import type { CrashPoint, Level, MetricDef, SummaryFeature } from "../types";
-import { selectionKey } from "../geoSelection";
+import { isNeighborhood, selectionKey } from "../geoSelection";
+import { focusMaskPolygons, type Polygon } from "../focusMask";
 import { CRASH_COST_FULL_SIZE, CRASH_TYPE_COLORS, MARYLAND_INITIAL_VIEW, ZOOM, levelForZoom } from "../config";
 import { buildQuantileScale, colorFor, type Scale } from "../colorScale";
 import { formatGeoName, formatMetric } from "../format";
@@ -21,14 +22,22 @@ export interface GeoClickPayload {
   name: string;
 }
 
-/** A place to fly to and outline. `nonce` re-triggers the flight for the same place. */
+/**
+ * Focus mode: one place, shown the way the printed report shows it. The map flies
+ * close, everything outside the place is veiled, the colour fill goes away and
+ * its fatal and injury crashes are drawn at any zoom. `nonce` re-triggers the
+ * flight for the same place.
+ */
 export interface MapFocus {
   key: string;
   level: Level;
+  geoid: string;
+  feature: GeoJSON.Feature;
   bounds: [number, number, number, number];
   nonce: number;
 }
 
+/** Zoom range where each level is coloured; leaving focus mode lands inside it. */
 const LEVEL_MIN_ZOOM: Record<Level, number> = {
   county: 6.5,
   place: ZOOM.placeMin + 0.2,
@@ -39,6 +48,12 @@ const LEVEL_MAX_ZOOM: Record<Level, number> = {
   place: ZOOM.placeMax - 0.2,
   tract: 15,
 };
+
+/** Closest the map flies in on a small place; the user can still zoom further. */
+const FOCUS_MAX_ZOOM = 15.5;
+/** Veil over everything outside the focused place, and the place's outline (as on the report). */
+const FOCUS_VEIL: [number, number, number, number] = [250, 250, 249, 185];
+const FOCUS_OUTLINE: [number, number, number, number] = [124, 45, 18, 255];
 
 interface Props {
   basemapStyleUrl: string;
@@ -53,6 +68,8 @@ interface Props {
   onGeoClick: (payload: GeoClickPayload) => void;
   onCrashClick: (crash: CrashPoint) => void;
   focus?: MapFocus | null;
+  /** Place whose summary card is open: outlined on the colour map. */
+  highlightKey?: string | null;
 }
 
 export function MapView({
@@ -68,6 +85,7 @@ export function MapView({
   onGeoClick,
   onCrashClick,
   focus = null,
+  highlightKey = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -134,11 +152,48 @@ export function MapView({
     map.setStyle(basemapStyleUrl);
   }, [basemapStyleUrl]);
 
-  // Fly to a searched or linked place, at a zoom that shows its level.
+  // Fly in to the focused place, leaving room for the summary card beside (or, on
+  // phones, below) it.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focus) return;
     const [w, s, e, n] = focus.bounds;
+    const box: [[number, number], [number, number]] = [
+      [w, s],
+      [e, n],
+    ];
+    // The map grows on phones in focus mode (CSS); catch up before measuring.
+    map.resize();
+    const el = map.getContainer();
+    const wide = el.clientWidth >= 720;
+    const padding = wide
+      ? { top: 70, bottom: 40, left: 390, right: 70 }
+      : {
+          top: 64,
+          // On phones the card sits at the bottom of the map: keep the place above it.
+          bottom: Math.min(
+            ((el.parentElement?.querySelector(".place-card") as HTMLElement | null)?.offsetHeight ?? 200) + 20,
+            el.clientHeight - 200,
+          ),
+          left: 24,
+          right: 24,
+        };
+    const cam =
+      map.cameraForBounds(box, { padding, maxZoom: FOCUS_MAX_ZOOM }) ??
+      map.cameraForBounds(box, { padding: 20, maxZoom: FOCUS_MAX_ZOOM });
+    if (!cam) return;
+    map.flyTo({ ...cam, duration: 1400, essential: true });
+  }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Leaving focus mode pulls back to the zoom where the place's level is
+  // coloured, so the place is seen among its neighbours again.
+  const lastFocus = useRef<MapFocus | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    const prev = lastFocus.current;
+    lastFocus.current = focus;
+    if (!map || focus || !prev) return;
+    const [w, s, e, n] = prev.bounds;
     const cam = map.cameraForBounds(
       [
         [w, s],
@@ -148,11 +203,11 @@ export function MapView({
     );
     if (!cam) return;
     const z = Math.min(
-      LEVEL_MAX_ZOOM[focus.level],
-      Math.max(LEVEL_MIN_ZOOM[focus.level], cam.zoom ?? LEVEL_MIN_ZOOM[focus.level]),
+      LEVEL_MAX_ZOOM[prev.level],
+      Math.max(LEVEL_MIN_ZOOM[prev.level], cam.zoom ?? LEVEL_MIN_ZOOM[prev.level]),
     );
-    map.flyTo({ center: cam.center, zoom: z, duration: 1200, essential: true });
-  }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+    map.flyTo({ center: cam.center, zoom: Math.min(z, map.getZoom()), duration: 900, essential: true });
+  }, [focus]);
 
   const activeLevel: Level = levelForZoom(zoom);
   const activeSummary = summaryByLevel[activeLevel];
@@ -171,8 +226,14 @@ export function MapView({
     onScaleChange(scale);
   }, [scale, onScaleChange]);
 
+  // Fatal crashes drawn last, on top.
+  const crashesByRank = useMemo(() => {
+    const rank = (t: string) => (t === "fatal" ? 2 : t === "injury" ? 1 : 0);
+    return [...crashes].sort((a, b) => rank(a.crash_type) - rank(b.crash_type));
+  }, [crashes]);
+
   const layers = useMemo(() => {
-    const result: Array<GeoJsonLayer | ScatterplotLayer> = [];
+    const result: Layer[] = [];
 
     const zoomVisibility: Record<Level, [number, number]> = {
       county: [ZOOM.countyMin, ZOOM.countyMax],
@@ -180,7 +241,9 @@ export function MapView({
       tract: [ZOOM.tractMin, 22],
     };
 
-    (["county", "place", "tract"] as Level[]).forEach((level) => {
+    if (focus) {
+      result.push(...focusGeoLayers(focus));
+    } else (["county", "place", "tract"] as Level[]).forEach((level) => {
       const geo = geoByLevel[level];
       const summary = summaryByLevel[level];
       if (!geo) return;
@@ -212,7 +275,7 @@ export function MapView({
               (feature.properties as { GEOID?: string })?.GEOID,
             );
             const key = geoid ? selectionKey(level, geoid) : "";
-            if (key && key === focus?.key) return [28, 25, 23, 255];
+            if (key && key === highlightKey) return [28, 25, 23, 255];
             if (key && selectedKeys.has(key)) {
               const c = selectionColors.get(key);
               if (c) return [c[0], c[1], c[2], 255];
@@ -224,15 +287,15 @@ export function MapView({
               (feature.properties as { GEOID?: string })?.GEOID,
             );
             const key = geoid ? selectionKey(level, geoid) : "";
-            if (key && key === focus?.key) return 4;
+            if (key && key === highlightKey) return 3.5;
             if (key && selectedKeys.has(key)) return 3;
             return level === "county" ? 1.5 : 0.5;
           },
           lineWidthUnits: "pixels",
           updateTriggers: {
             getFillColor: [summary, levelScale, metricDef?.id],
-            getLineColor: [selectedKeys, selectionColors, focus?.key],
-            getLineWidth: [selectedKeys, focus?.key],
+            getLineColor: [selectedKeys, selectionColors, highlightKey],
+            getLineWidth: [selectedKeys, highlightKey],
           },
           onHover: (info) => handleHover(info, level),
           onClick: (info) => handleGeoClick(info, level),
@@ -240,31 +303,42 @@ export function MapView({
       );
     });
 
-    if (zoom >= ZOOM.crashesMin && crashes.length > 0) {
+    if ((focus || zoom >= ZOOM.crashesMin) && crashes.length > 0) {
       // Dot area follows crash cost on a fixed scale (a death is about $13M), so a crash keeps its
       // size as you pan. Dots grow as you zoom in, from small at the first crash zoom to full size.
       const zoomFactor = Math.min(1.3, Math.max(0.6, 0.6 + (zoom - ZOOM.crashesMin) * 0.25));
+      // Focused and zoomed out, a big county can draw thousands of dots: shrink
+      // them with the count (as the report map does) so dense streets read darker
+      // rather than as one blob.
+      const n = crashes.length;
+      const dense = focus !== null && zoom < ZOOM.crashesMin;
+      const density = dense ? (n <= 300 ? 1 : n <= 1500 ? 0.8 : n <= 5000 ? 0.6 : 0.45) : 1;
+      const injuryAlpha = dense && n > 1500 ? 170 : 235;
       result.push(
         new ScatterplotLayer<CrashPoint>({
           id: "crashes",
-          data: crashes,
+          data: crashesByRank,
           pickable: true,
           stroked: true,
           filled: true,
           radiusUnits: "pixels",
-          lineWidthMinPixels: zoom < 13 ? 0.5 : 1,
+          lineWidthMinPixels: dense && n > 1500 ? 0 : zoom < 13 ? 0.5 : 1,
           getPosition: (d) => [d.lon, d.lat],
           getRadius: (d) => {
             const c = Math.min(d.cost_total ?? 0, CRASH_COST_FULL_SIZE);
-            return zoomFactor * (3 + 11 * Math.sqrt(c / CRASH_COST_FULL_SIZE));
+            // Deaths stay easy to spot however many injuries surround them.
+            const f = d.crash_type === "fatal" ? Math.max(density, 0.8) : density;
+            return zoomFactor * f * (3 + 11 * Math.sqrt(c / CRASH_COST_FULL_SIZE));
           },
           getFillColor: (d) => {
             const rgb = CRASH_TYPE_COLORS[d.crash_type] ?? [110, 110, 110];
-            return [rgb[0], rgb[1], rgb[2], d.crash_type === "property_damage" ? 190 : 235];
+            if (d.crash_type === "fatal") return [rgb[0], rgb[1], rgb[2], 240];
+            return [rgb[0], rgb[1], rgb[2], d.crash_type === "property_damage" ? 190 : injuryAlpha];
           },
           getLineColor: [25, 25, 25, 230],
           updateTriggers: {
-            getRadius: [zoomFactor],
+            getRadius: [zoomFactor, density],
+            getFillColor: [injuryAlpha],
           },
           onHover: (info) => handleHoverCrash(info),
           onClick: (info) => {
@@ -274,20 +348,117 @@ export function MapView({
       );
     }
 
+    if (focus) {
+      const mask = focusMaskPolygons(focus.feature);
+      result.push(
+        new SolidPolygonLayer<Polygon>({
+          id: "focus-veil",
+          data: mask,
+          getPolygon: (d) => d,
+          getFillColor: FOCUS_VEIL,
+          pickable: false,
+        }),
+        new GeoJsonLayer({
+          id: "focus-outline-halo",
+          data: focus.feature,
+          stroked: true,
+          filled: false,
+          getLineColor: [255, 255, 255, 230],
+          getLineWidth: 6,
+          lineWidthUnits: "pixels",
+          lineJointRounded: true,
+          pickable: false,
+        }),
+        new GeoJsonLayer({
+          id: "focus-outline",
+          data: focus.feature,
+          stroked: true,
+          filled: false,
+          getLineColor: FOCUS_OUTLINE,
+          getLineWidth: 2.5,
+          lineWidthUnits: "pixels",
+          lineJointRounded: true,
+          pickable: false,
+        }),
+      );
+    }
+
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     geoByLevel,
     summaryByLevel,
-    crashes,
+    crashesByRank,
     zoom,
     scale,
     activeLevel,
     selectedKeys,
     selectionColors,
     metricDef,
-    focus?.key,
+    focus,
+    highlightKey,
   ]);
+
+  /**
+   * In focus mode the colour fill goes away. Only places like the focused one are
+   * drawn (counties, towns, neighborhoods or tracts), as faint outlines under the
+   * veil, so a click on a neighbour moves the focus there.
+   */
+  function focusGeoLayers(f: MapFocus): GeoJsonLayer[] {
+    const geo = geoByLevel[f.level];
+    if (!geo) return [];
+    const nsa = isNeighborhood(f.level, f.geoid);
+    const peers: GeoJSON.FeatureCollection =
+      f.level === "place"
+        ? {
+            type: "FeatureCollection",
+            features: geo.features.filter(
+              (ft) =>
+                isNeighborhood("place", String((ft.properties as { GEOID?: string })?.GEOID ?? "")) === nsa,
+            ),
+          }
+        : geo;
+    return [
+      new GeoJsonLayer({
+        id: `focus-peers-${f.level}-${nsa ? "nsa" : "all"}`,
+        data: peers,
+        pickable: true,
+        stroked: true,
+        filled: true,
+        // Invisible, but still catches hover and clicks.
+        getFillColor: [255, 255, 255, 1],
+        getLineColor: (feature) => {
+          const geoid = normalizeGeoid((feature.properties as { GEOID?: string })?.GEOID);
+          const key = geoid ? selectionKey(f.level, geoid) : "";
+          const c = key ? selectionColors.get(key) : undefined;
+          if (c && key !== f.key) return [c[0], c[1], c[2], 255];
+          return [87, 83, 78, 150];
+        },
+        getLineWidth: (feature) => {
+          const geoid = normalizeGeoid((feature.properties as { GEOID?: string })?.GEOID);
+          const key = geoid ? selectionKey(f.level, geoid) : "";
+          return key && key !== f.key && selectedKeys.has(key) ? 2.5 : 1;
+        },
+        lineWidthUnits: "pixels",
+        updateTriggers: {
+          getLineColor: [selectionColors, f.key],
+          getLineWidth: [selectedKeys, f.key],
+        },
+        onHover: (info) => {
+          const geoid = info.object
+            ? normalizeGeoid(((info.object as GeoJSON.Feature).properties as { GEOID?: string })?.GEOID)
+            : null;
+          // The card already describes the focused place; don't cover its crashes.
+          if (geoid && selectionKey(f.level, geoid) === f.key) {
+            popupRef.current?.remove();
+            return;
+          }
+          handleHover(info, f.level);
+        },
+        onClick: (info) => handleGeoClick(info, f.level),
+      }),
+    ];
+  }
 
   useEffect(() => {
     const overlay = overlayRef.current;

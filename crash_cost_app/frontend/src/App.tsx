@@ -32,6 +32,7 @@ import {
 } from "./geoSelection";
 import type {
   CrashPoint,
+  CrashType,
   Filters,
   GeoLevel,
   Level,
@@ -61,6 +62,15 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 const MAX_SELECTIONS = 10;
+function padBounds(
+  [w, s, e, n]: [number, number, number, number],
+  frac: number,
+): [number, number, number, number] {
+  const dx = (e - w) * frac;
+  const dy = (n - s) * frac;
+  return [w - dx, s - dy, e + dx, n + dy];
+}
+
 function periodPhraseCap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -230,18 +240,37 @@ export function App() {
   }, [metadata, filters.metric, filterKey]);
 
   const crashReqId = useRef(0);
+  const focusSevereOnly = focus !== null && zoom < ZOOM.crashesMin;
+  // Zoomed out in focus mode the crash set is the place's, so panning doesn't refetch.
+  const crashViewKey = focusSevereOnly && focus ? `focus:${focus.key}` : `${zoom}|${bbox.join(",")}`;
   useEffect(() => {
     if (!metadata || activeTab !== "map") return;
-    if (zoom < ZOOM.crashesMin) {
+    // Focus mode shows a place's fatal and injury crashes at any zoom, as the
+    // report does; property-damage crashes join once you zoom in as usual.
+    const focusOnly = focusSevereOnly;
+    if (zoom < ZOOM.crashesMin && !focus) {
       setCrashes([]);
       return;
+    }
+    let args = filterArgs;
+    if (focusOnly) {
+      const wanted = (
+        filterArgs.crashTypes?.length ? filterArgs.crashTypes : (["fatal", "injury"] as CrashType[])
+      ).filter((t) => t !== "property_damage");
+      if (wanted.length === 0) {
+        setCrashes([]);
+        return;
+      }
+      args = { ...filterArgs, crashTypes: wanted };
     }
     const myId = ++crashReqId.current;
     const t = window.setTimeout(async () => {
       try {
         setLoading(true);
-        const [west, south, east, north] = bbox;
-        const resp = await fetchCrashes({ west, south, east, north }, filterArgs, 50_000);
+        // Zoomed out in focus mode, load the place's own box rather than the view,
+        // so the first load doesn't fetch the whole state mid-flight.
+        const [west, south, east, north] = focusOnly && focus ? padBounds(focus.bounds, 0.05) : bbox;
+        const resp = await fetchCrashes({ west, south, east, north }, args, 50_000);
         if (myId !== crashReqId.current) return;
         setCrashes(resp.points);
       } catch (e) {
@@ -251,7 +280,8 @@ export function App() {
       }
     }, 250);
     return () => window.clearTimeout(t);
-  }, [zoom, bbox, filterKey, metadata, activeTab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crashViewKey, filterKey, metadata, activeTab]);
 
   useEffect(() => {
     if (activeTab === "map") writeUrlState(selections, filters, cardGeo?.key ?? null);
@@ -277,7 +307,7 @@ export function App() {
 
   const activeLevel: Level = levelForZoom(zoom);
   const activeFeatureCount = summaryCache[activeLevel]?.size ?? 0;
-  const crashesVisible = zoom >= ZOOM.crashesMin;
+  const crashesVisible = zoom >= ZOOM.crashesMin || focus !== null;
 
   const searchIndex = useMemo(() => buildSearchIndex(geoByLevel), [geoByLevel]);
   const mapSearchIndex = useMemo(
@@ -322,8 +352,15 @@ export function App() {
       if (!fly || sel.level === "state") return;
       const feat = findFeature(geoByLevel, sel.level, sel.geoid);
       const bounds = feat ? featureBounds(feat) : null;
-      if (bounds) {
-        setFocus({ key: sel.key, level: sel.level, bounds, nonce: Date.now() });
+      if (feat && bounds) {
+        setFocus({
+          key: sel.key,
+          level: sel.level,
+          geoid: sel.geoid,
+          feature: feat,
+          bounds,
+          nonce: Date.now(),
+        });
       }
     },
     [geoByLevel, resolveGeoName],
@@ -350,14 +387,32 @@ export function App() {
 
   // A map click still adds the place to the comparison (as before), and also
   // opens its summary card. It no longer scrolls away from the map.
+  //
+  // A plain click does not focus the map: flying on every click would move the
+  // map out from under the cursor and break clicking around to compare places.
+  // Search, ?focus= links and the card's "Focus map" button focus instead. Once
+  // the map is focused, a click on a neighbour moves the focus there, since the
+  // colour map is hidden and that is the only thing a click could mean.
   const handleGeoClick = useCallback(
     (payload: GeoClickPayload) => {
       const sel = makeSelection(payload.level, payload.geoid, payload.name);
       addSelection(sel, false);
-      showPlace(sel, false);
+      if (focus && sel.key === focus.key) return;
+      showPlace(sel, focus !== null);
     },
-    [addSelection, showPlace],
+    [addSelection, showPlace, focus],
   );
+
+  const exitFocus = useCallback(() => setFocus(null), []);
+
+  useEffect(() => {
+    if (!focus) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFocus(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focus]);
 
   const handleMapSearch = useCallback(
     (entry: SearchEntry) => {
@@ -410,7 +465,10 @@ export function App() {
             />
           )}
 
-          <section className="map-section" aria-label="Interactive map">
+          <section
+            className={`map-section${focus ? " map-section--focus" : ""}`}
+            aria-label="Interactive map"
+          >
             <MapView
               basemapStyleUrl={basemapUrl}
               geoByLevel={geoByLevel}
@@ -424,6 +482,7 @@ export function App() {
               onGeoClick={handleGeoClick}
               onCrashClick={setSelectedCrash}
               focus={focus}
+              highlightKey={cardGeo?.key ?? null}
             />
 
             <div className="map-search">
@@ -457,8 +516,26 @@ export function App() {
                   setTrendsKey(cardGeo.key);
                   setActiveTab("trends");
                 }}
-                onClose={() => setCardGeo(null)}
+                focused={focus?.key === cardGeo.key}
+                onFocusMap={() => showPlace(cardGeo, true)}
+                onClose={() => {
+                  setCardGeo(null);
+                  setFocus(null);
+                }}
               />
+            )}
+
+            {focus && cardGeo && (
+              <div className="map-focus-bar" role="status">
+                <span className="map-focus-text">
+                  {focusSevereOnly
+                    ? "Fatal and injury crashes · zoom in for all crashes"
+                    : `${crashes.length.toLocaleString()} crashes in view`}
+                </span>
+                <button type="button" className="map-focus-exit" onClick={exitFocus}>
+                  Show all places
+                </button>
+              </div>
             )}
 
             {DEBUG ? (
@@ -470,7 +547,7 @@ export function App() {
                 crashCount={crashes.length}
                 loading={loading}
               />
-            ) : (
+            ) : focus ? null : (
               <div className="map-hint" aria-live="polite">
                 {loading
                   ? "Loading…"
@@ -480,7 +557,13 @@ export function App() {
               </div>
             )}
 
-            <Legend metric={metricDef} scale={scale} showCrashLegend={crashesVisible} />
+            <Legend
+              metric={metricDef}
+              scale={scale}
+              showCrashLegend={crashesVisible}
+              focusName={focus ? (cardGeo?.name ?? null) : null}
+              severeOnly={focusSevereOnly}
+            />
 
             {error && <div className="error-banner">{error}</div>}
           </section>
