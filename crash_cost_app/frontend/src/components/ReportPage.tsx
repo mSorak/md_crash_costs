@@ -181,17 +181,15 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
         const st = s.factors.find((y) => y.id === x.id);
         return {
           id: x.id,
-          label: x.id === "nonmotorist" ? "Walking or biking" : x.label,
+          label: x.label,
           share: f.totals.cost ? x.cost / f.totals.cost : 0,
           crashShare: f.totals.n_crashes ? x.n_crashes / f.totals.n_crashes : 0,
           stateShare: st && s.totals.cost ? st.cost / s.totals.cost : null,
         };
       })
       .sort((a, b) => b.share - a.share);
-    // Six bars: walking and biking always, plus the five factors carrying the most cost.
-    const nm = rows.find((x) => x.id === "nonmotorist");
-    const top = rows.filter((x) => x.id !== "nonmotorist").slice(0, nm ? 5 : 6);
-    return (nm ? [...top, nm] : top).sort((a, b) => b.share - a.share);
+    // Walking and biking has its own box above, so it is left out here.
+    return rows.filter((x) => x.id !== "nonmotorist").slice(0, 6);
   }, [data]);
   const maxShare = Math.max(0.01, ...factorRows.map((r) => Math.max(r.share, r.stateShare ?? 0)));
 
@@ -347,7 +345,7 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
             <h2>Which crashes carry the cost</h2>
             <div className="report-factors">
               {factorRows.map((r) => (
-                <div key={r.id} className={`report-factor${r.id === "nonmotorist" ? " is-nm" : ""}`}>
+                <div key={r.id} className="report-factor">
                   <span className="report-factor-label">{r.label}</span>
                   <span className="report-factor-track">
                     <span className="report-factor-fill" style={{ width: `${(100 * r.share) / maxShare}%` }} />

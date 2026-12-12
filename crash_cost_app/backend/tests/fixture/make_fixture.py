@@ -79,7 +79,8 @@ WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 N_COUNTY_COLS, N_COUNTY_ROWS = 4, 3  # 12 counties
 TRACTS_PER_COUNTY_SIDE = 3  # 9 tracts per county
 PLACES_PER_COUNTY = 2
-# One fixture county stands in for Baltimore City: no census places, and a grid
+# One fixture county stands in for Baltimore City: no smaller census places (the real export drops the
+# whole-city place 2404000), and a grid
 # of neighborhoods (like the city's Neighborhood Statistical Areas) in the place
 # layer instead. Neighborhood GEOIDs are "nsa-<slug>"; they carry kind and county_geoid.
 CITY_INDEX = 6
