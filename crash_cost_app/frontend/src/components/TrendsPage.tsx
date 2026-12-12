@@ -372,7 +372,8 @@ export function MonthlyChart({
       return {
         month: r.month,
         value: r[measure],
-        avg12: i >= 11 ? window.reduce((s, x) => s + x[measure], 0) / 12 : null,
+        // The current, partial month would drag the average down, so the line stops at the last full month.
+        avg12: i >= 11 && r.month !== partialMonth ? window.reduce((s, x) => s + x[measure], 0) / 12 : null,
         provisional: Boolean(provisionalMonth && r.month >= provisionalMonth),
         partial: r.month === partialMonth,
       };

@@ -9,5 +9,5 @@ export const dashboardContent = {
   emptySelection: "Select a geography on the map or search above to compare.",
   contextHeading: "Totals behind the rates",
   chartsHeading: "Rate comparison",
-  mapFiltersNote: "Charts use the same date, crash type, and pedestrian/cyclist filters as the map.",
+  mapFiltersNote: "Charts use the same time period, crash type and other filters as the map.",
 };
