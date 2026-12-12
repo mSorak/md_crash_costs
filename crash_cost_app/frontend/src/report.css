@@ -198,7 +198,7 @@
 .report-map {
   position: relative;
   flex: 1;
-  min-height: 1.9in;
+  min-height: 2.3in;
   border: 1px solid #e7e5e4;
   border-radius: 6px;
   overflow: hidden;
@@ -424,6 +424,12 @@
 /* The cost receipt */
 .receipt {
   margin-bottom: 6px;
+  font-size: 11px;
+}
+.receipt th,
+.receipt td {
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
 .receipt thead th {
   line-height: 1.15;
@@ -471,4 +477,12 @@
 .report-mapblock {
   display: flex;
   flex-direction: column;
+}
+
+.report-factor.is-nm .report-factor-fill {
+  background: #1e3a8a;
+}
+.report-factor.is-nm .report-factor-label {
+  color: #1e3a8a;
+  font-weight: 600;
 }

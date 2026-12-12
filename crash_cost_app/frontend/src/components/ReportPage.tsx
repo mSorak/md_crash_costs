@@ -86,22 +86,15 @@ export interface ReportData {
 }
 
 const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-const monthYearFmt = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 function fmtDate(iso: string): string {
   return dateFmt.format(new Date(`${iso}T00:00:00Z`));
-}
-function fmtMonthYear(iso: string): string {
-  return monthYearFmt.format(new Date(`${iso}T00:00:00Z`));
 }
 function pct(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
   const p = 100 * v;
   return `${p < 10 ? p.toFixed(1) : Math.round(p)}%`;
 }
-function rate(v: number | null | undefined): string {
-  if (v == null || Number.isNaN(v)) return "—";
-  return v < 10 ? v.toFixed(1) : formatNumber(Math.round(v));
-}
+
 function titleCaseRoad(s: string): string {
   return s
     .toLowerCase()
@@ -161,7 +154,6 @@ export function ReportPage({ selectionKey }: { selectionKey: string }) {
 function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: boolean; onMapReady: () => void }) {
   const self = data.compare[0];
   const county = data.compare.find((c) => c.role === "county");
-  const others = data.compare.slice(1);
   const L = self.last12;
   const T = self.trend;
   const years12 =
@@ -184,20 +176,22 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
   const factorRows = useMemo(() => {
     const f = data.factors.self;
     const s = data.factors.state;
-    return f.factors
+    const rows = f.factors
       .map((x) => {
         const st = s.factors.find((y) => y.id === x.id);
         return {
           id: x.id,
-          label: x.label,
+          label: x.id === "nonmotorist" ? "Walking or biking" : x.label,
           share: f.totals.cost ? x.cost / f.totals.cost : 0,
           crashShare: f.totals.n_crashes ? x.n_crashes / f.totals.n_crashes : 0,
           stateShare: st && s.totals.cost ? st.cost / s.totals.cost : null,
         };
       })
-      .filter((x) => x.id !== "nonmotorist")
-      .sort((a, b) => b.share - a.share)
-      .slice(0, 6);
+      .sort((a, b) => b.share - a.share);
+    // Six bars: walking and biking always, plus the five factors carrying the most cost.
+    const nm = rows.find((x) => x.id === "nonmotorist");
+    const top = rows.filter((x) => x.id !== "nonmotorist").slice(0, nm ? 5 : 6);
+    return (nm ? [...top, nm] : top).sort((a, b) => b.share - a.share);
   }, [data]);
   const maxShare = Math.max(0.01, ...factorRows.map((r) => Math.max(r.share, r.stateShare ?? 0)));
 
@@ -276,23 +270,6 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
           <section className="report-block report-compare">
             <h2>What crashes cost here</h2>
             <Receipt data={data} />
-            <table className="report-table report-table--rates">
-              <thead>
-                <tr>
-                  <th>Harm, yearly average over {span}</th>
-                  <th className="report-col-self">{shortName(self.name)}</th>
-                  {others.map((o) => (
-                    <th key={o.role}>{shortName(o.name)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <Row label="Deaths per 100,000 residents" rows={data.compare} get={(c) => rate(c.trend.deaths_per_100k_year)} />
-                <Row label="Injuries per 100,000 residents" rows={data.compare} get={(c) => rate(c.trend.injuries_per_100k_year)} />
-                <Row label="Crash costs per resident" rows={data.compare} get={(c) => formatCurrency(c.trend.cost_per_resident_year)} />
-              </tbody>
-            </table>
-            <p className="report-foot">{fmtMonthYear(data.windows.trend.from)} to {fmtMonthYear(through)}.</p>
           </section>
 
           {/* Map */}
@@ -362,7 +339,7 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
                 measure="cost"
                 provisionalMonth={provisionalMonth}
                 partialMonth={partialMonth}
-                height={125}
+                height={160}
               />
             </div>
           </section>
@@ -370,7 +347,7 @@ function Report({ data, mapReady, onMapReady }: { data: ReportData; mapReady: bo
             <h2>Which crashes carry the cost</h2>
             <div className="report-factors">
               {factorRows.map((r) => (
-                <div key={r.id} className="report-factor">
+                <div key={r.id} className={`report-factor${r.id === "nonmotorist" ? " is-nm" : ""}`}>
                   <span className="report-factor-label">{r.label}</span>
                   <span className="report-factor-track">
                     <span className="report-factor-fill" style={{ width: `${(100 * r.share) / maxShare}%` }} />
@@ -495,19 +472,6 @@ function Receipt({ data }: { data: ReportData }) {
 
 function shortName(name: string): string {
   return name.replace(/^Census Tract /, "Tract ");
-}
-
-function Row({ label, rows, get }: { label: string; rows: CompareRow[]; get: (c: CompareRow) => string }) {
-  return (
-    <tr>
-      <th scope="row">{label}</th>
-      {rows.map((c) => (
-        <td key={c.role} className={c.role === "self" ? "report-col-self" : undefined}>
-          {get(c)}
-        </td>
-      ))}
-    </tr>
-  );
 }
 
 function Stat({ value, label }: { value: string; label: string }) {
